@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>neptsBI</title>
   <meta name="dougs-wallboard" content="on">
-  <!-- ?v=46 makes browsers fetch a matching set of files after each update -->
-  <link rel="stylesheet" href="dougs.css?v=46">
-  <link rel="stylesheet" href="neptsbi.css?v=46">
-  <script src="dougs.js?v=46"></script>
+  <!-- ?v=47 makes browsers fetch a matching set of files after each update -->
+  <link rel="stylesheet" href="dougs.css?v=47">
+  <link rel="stylesheet" href="neptsbi.css?v=47">
+  <script src="dougs.js?v=47"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-  <script src="neptsbi.js?v=46"></script>
+  <script src="neptsbi.js?v=47"></script>
   <style>
     /* ===== New layout (trial) – kept here so the current app is untouched ===== */
     .burger { background: none; border: 0; color: inherit; padding: 6px; margin: 0 4px 0 -6px; cursor: pointer; display: inline-flex; border-radius: 8px; }
@@ -1987,7 +1987,8 @@
       const kits = regItems(list, "firstaid").slice().sort((a, b) => a.due_date.localeCompare(b.due_date));
       const oneBase = view.startsWith("b:");
       const out = kits.filter(k => k.status === "Overdue");
-      const soon = kits.filter(k => k.status !== "Overdue" && k.days_to_due <= 60);
+      const warn = c.rules.kit_warning_days ? +c.rules.kit_warning_days.value : 30;   // rules table
+      const soon = kits.filter(k => k.status !== "Overdue" && k.days_to_due <= warn);
       const shelf = kits.filter(k => k.spare);
       const st = k => k.status === "Overdue" ? '<span class="text-danger" style="font-weight:700">Out of date</span>'
         : k.status === "Due soon" ? '<span class="text-warn" style="font-weight:700">Due soon</span>' : '<span class="text-ok">In date</span>';
@@ -2001,11 +2002,11 @@
         <p class="ph-sub">${esc(viewName(view))}</p>
         <div class="n2-facts">
           <div class="n2-fact"><b class="${out.length ? "text-danger" : "text-ok"}">${out.length}</b><span>Out of date</span></div>
-          <div class="n2-fact"><b class="${soon.length ? "text-warn" : "text-ok"}">${soon.length}</b><span>Due in 60 days</span></div>
+          <div class="n2-fact"><b class="${soon.length ? "text-warn" : "text-ok"}">${soon.length}</b><span>Due in ${warn} days</span></div>
           <div class="n2-fact"><b class="${shelfOk ? "text-ok" : "text-danger"}">${shelfOk}</b><span>In stock</span></div>
         </div>` +
         sec("Out of date", out, "None.") +
-        sec("Due in 60 days", soon, "None.") +
+        sec(`Due in ${warn} days`, soon, "None.") +
         sec("In stock", shelf, "No kits in stock.") +
         `<details style="margin-top:16px"><summary class="n2-sec" style="cursor:pointer">All kits (${kits.length})</summary>${table(kits)}</details>`);
       wireRows(main);
