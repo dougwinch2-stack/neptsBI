@@ -184,9 +184,12 @@
       // Deep cleans (09_cleans_oxygen.sql) – optional too
       db.from("vehicle_clean").select("*"),
       // Emailed booking requests still open (13_booking_requests.sql) – optional
-      db.from("vehicle_requests").select("*")
+      db.from("vehicle_requests").select("*"),
+      // Defib / extinguisher register and today's daily check answers (14_equipment_register.sql) – optional
+      db.from("equipment_register").select("*"),
+      db.from("vehicle_daily").select("*")
     ]);
-    for (var i = 0; i < results.length - 3; i++) if (results[i].error) throw results[i].error;
+    for (var i = 0; i < results.length - 5; i++) if (results[i].error) throw results[i].error;
 
     var c = {
       regions: results[0].data, bases: results[1].data, roles: results[2].data,
@@ -226,6 +229,14 @@
     });
     c.hasRequests = !results[15].error;
     c.vehicles.forEach(function (v) { v.req = rq.get(v.id) || {}; });
+    c.hasRegister = !results[16].error && !results[17].error;
+    c.register = c.hasRegister ? results[16].data : [];
+    var dy = new Map();
+    (c.hasRegister ? results[17].data : []).forEach(function (r) {
+      if (!dy.has(r.vehicle_id)) dy.set(r.vehicle_id, {});
+      dy.get(r.vehicle_id)[r.item] = r;
+    });
+    c.vehicles.forEach(function (v) { v.daily = dy.get(v.id) || {}; });
     c.vehicles.forEach(function (v) { v.clean = cl.get(v.id) || { status: "OK", booked: false }; });
     c.weekly = results[8].data;
     c.weekday = results[9].data;
