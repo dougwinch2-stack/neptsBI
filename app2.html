@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>neptsBI</title>
   <meta name="dougs-wallboard" content="on">
-  <!-- ?v=44 makes browsers fetch a matching set of files after each update -->
-  <link rel="stylesheet" href="dougs.css?v=44">
-  <link rel="stylesheet" href="neptsbi.css?v=44">
-  <script src="dougs.js?v=44"></script>
+  <!-- ?v=45 makes browsers fetch a matching set of files after each update -->
+  <link rel="stylesheet" href="dougs.css?v=45">
+  <link rel="stylesheet" href="neptsbi.css?v=45">
+  <script src="dougs.js?v=45"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-  <script src="neptsbi.js?v=44"></script>
+  <script src="neptsbi.js?v=45"></script>
   <style>
     /* ===== New layout (trial) – kept here so the current app is untouched ===== */
     .burger { background: none; border: 0; color: inherit; padding: 6px; margin: 0 4px 0 -6px; cursor: pointer; display: inline-flex; border-radius: 8px; }
@@ -1992,7 +1992,7 @@
       const st = k => k.status === "Overdue" ? '<span class="text-danger" style="font-weight:700">Out of date</span>'
         : k.status === "Due soon" ? '<span class="text-warn" style="font-weight:700">Due soon</span>' : '<span class="text-ok">In date</span>';
       const table = arr => `<div class="ph-list"><table><thead><tr><th>Kit</th><th>Expires</th><th>Status</th></tr></thead><tbody>${arr.map(k => `<tr data-item="${k.id}" tabindex="0">
-          <td><span class="reg reg--item">${esc(k.asset_no)}</span><div class="small muted">${[oneBase ? "" : c.baseById.get(k.base_id).name, k.spare ? "On shelf" : ""].filter(Boolean).join(" · ")}</div></td>
+          <td><span class="reg reg--item">${esc(k.asset_no)}</span><div class="small muted">${[oneBase ? "" : c.baseById.get(k.base_id).name, k.spare ? "In stock" : ""].filter(Boolean).join(" · ")}</div></td>
           <td>${fmtDate(k.due_date)}<div class="small muted">${k.days_to_due < 0 ? -k.days_to_due + " days ago" : "in " + k.days_to_due + " days"}</div></td>
           <td>${st(k)}</td></tr>`).join("")}</tbody></table></div>`;
       const sec = (title, arr, empty) => `<h2 class="n2-sec">${title} <span class="muted">(${arr.length})</span></h2>` + (arr.length ? table(arr) : `<p class="muted">${empty}</p>`);
@@ -2001,12 +2001,12 @@
         <p class="ph-sub">${esc(viewName(view))} – each kit's expiry is its earliest item. Kits aren't linked to vans.</p>
         <div class="n2-facts">
           <div class="n2-fact"><b class="${out.length ? "text-danger" : "text-ok"}">${out.length}</b><span>Out of date</span></div>
-          <div class="n2-fact"><b class="${soon.length ? "text-warn" : "text-ok"}">${soon.length}</b><span>Next 60 days</span></div>
-          <div class="n2-fact"><b class="${shelfOk ? "text-ok" : "text-danger"}">${shelfOk}</b><span>Good on the shelf</span></div>
+          <div class="n2-fact"><b class="${soon.length ? "text-warn" : "text-ok"}">${soon.length}</b><span>Due in 60 days</span></div>
+          <div class="n2-fact"><b class="${shelfOk ? "text-ok" : "text-danger"}">${shelfOk}</b><span>In stock</span></div>
         </div>` +
         sec("Out of date – bring in", out, "None.") +
         sec("Running out in the next 60 days", soon, "None.") +
-        sec("On the office shelf", shelf, "No spare kits recorded.") +
+        sec("In stock", shelf, "No kits in stock.") +
         `<details style="margin-top:16px"><summary class="n2-sec" style="cursor:pointer">All kits (${kits.length})</summary>${table(kits)}</details>`);
       wireRows(main);
     }
@@ -2161,7 +2161,7 @@
       const stat = k.status === "Overdue" ? '<span class="text-danger" style="font-weight:700">Out of date</span>'
         : k.status === "Due soon" ? '<span class="text-warn" style="font-weight:700">Due soon</span>' : '<span class="text-ok" style="font-weight:700">In date</span>';
       p.el.innerHTML = `<div class="panel__body">
-          <p class="muted" style="margin-top:0">First aid kit${k.spare ? " · spare on the office shelf" : ""} · ${esc(c.baseById.get(k.base_id).name)} stock</p>
+          <p class="muted" style="margin-top:0">First aid kit${k.spare ? " · in stock" : ""} · ${esc(c.baseById.get(k.base_id).name)} stock</p>
           <dl class="facts" style="font-size:var(--text-md);row-gap:var(--space-2)">
             <dt>Status</dt><dd>${stat}</dd>
             <dt>Expires</dt><dd>${NB.fmtDay(k.due_date)} <span class="muted">(earliest item)</span></dd>
