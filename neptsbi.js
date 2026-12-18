@@ -187,9 +187,11 @@
       db.from("vehicle_requests").select("*"),
       // Defib / extinguisher register and today's daily check answers (14_equipment_register.sql) – optional
       db.from("equipment_register").select("*"),
-      db.from("vehicle_daily").select("*")
+      db.from("vehicle_daily").select("*"),
+      // First aid kits (15_first_aid_kits.sql) – optional
+      db.from("kit_register").select("*")
     ]);
-    for (var i = 0; i < results.length - 5; i++) if (results[i].error) throw results[i].error;
+    for (var i = 0; i < results.length - 6; i++) if (results[i].error) throw results[i].error;
 
     var c = {
       regions: results[0].data, bases: results[1].data, roles: results[2].data,
@@ -237,6 +239,8 @@
       dy.get(r.vehicle_id)[r.item] = r;
     });
     c.vehicles.forEach(function (v) { v.daily = dy.get(v.id) || {}; });
+    c.hasKits = !results[18].error;
+    c.kits = c.hasKits ? results[18].data : [];
     c.vehicles.forEach(function (v) { v.clean = cl.get(v.id) || { status: "OK", booked: false }; });
     c.weekly = results[8].data;
     c.weekday = results[9].data;

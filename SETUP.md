@@ -21,9 +21,10 @@ Run these files **in order**: open each one, copy everything, paste it into
 12. `sql/12_clean_rota.sql`: the deep clean contractor's rota (a few days at each base in turn)
 13. `sql/13_booking_requests.sql`: booking by email – "Requested" until the garage confirms
 14. `sql/14_equipment_register.sql`: defibs and extinguishers as base stock (Defib001…), daily check answers
+15. `sql/15_first_aid_kits.sql`: first aid kits (FirstAid001…) with their expiry, restocking
 
 Each should say "Success. No rows returned" (03 shows a number, which is fine).
-Files 08–14 are safe to run again.
+Files 08–15 are safe to run again.
 
 ## 2. Switch the new area on for the app (one-off)
 Supabase → **Project Settings** → **Data API**. Under **Exposed schemas**, add
