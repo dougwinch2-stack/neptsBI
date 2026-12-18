@@ -182,9 +182,11 @@
       // Fire extinguishers and defibs (08_equipment.sql) – optional, so the app still works before it's run
       db.from("vehicle_equipment").select("*"),
       // Deep cleans (09_cleans_oxygen.sql) – optional too
-      db.from("vehicle_clean").select("*")
+      db.from("vehicle_clean").select("*"),
+      // Emailed booking requests still open (13_booking_requests.sql) – optional
+      db.from("vehicle_requests").select("*")
     ]);
-    for (var i = 0; i < results.length - 2; i++) if (results[i].error) throw results[i].error;
+    for (var i = 0; i < results.length - 3; i++) if (results[i].error) throw results[i].error;
 
     var c = {
       regions: results[0].data, bases: results[1].data, roles: results[2].data,
@@ -216,6 +218,14 @@
     // Deep clean position joins onto each vehicle as v.clean
     var cl = new Map((results[14].error ? [] : results[14].data).map(function (r) { return [r.vehicle_id, r]; }));
     c.hasClean = !results[14].error;
+    // Open booking requests join onto each vehicle as v.req.mot / v.req.service
+    var rq = new Map();
+    (results[15].error ? [] : results[15].data).forEach(function (r) {
+      if (!rq.has(r.vehicle_id)) rq.set(r.vehicle_id, {});
+      rq.get(r.vehicle_id)[r.kind] = r;
+    });
+    c.hasRequests = !results[15].error;
+    c.vehicles.forEach(function (v) { v.req = rq.get(v.id) || {}; });
     c.vehicles.forEach(function (v) { v.clean = cl.get(v.id) || { status: "OK", booked: false }; });
     c.weekly = results[8].data;
     c.weekday = results[9].data;

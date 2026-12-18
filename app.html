@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>neptsBI</title>
   <meta name="dougs-wallboard" content="on">
-  <!-- ?v=38 makes browsers fetch a matching set of files after each update -->
-  <link rel="stylesheet" href="dougs.css?v=38">
-  <link rel="stylesheet" href="neptsbi.css?v=38">
-  <script src="dougs.js?v=38"></script>
+  <!-- ?v=39 makes browsers fetch a matching set of files after each update -->
+  <link rel="stylesheet" href="dougs.css?v=39">
+  <link rel="stylesheet" href="neptsbi.css?v=39">
+  <script src="dougs.js?v=39"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-  <script src="neptsbi.js?v=38"></script>
+  <script src="neptsbi.js?v=39"></script>
 </head>
 <body>
   <header class="app-header">
@@ -1366,7 +1366,7 @@
         if (!d.value || d.value < today()) { err.textContent = "Pick a date from today on."; d.focus(); return; }
         if (d.value > NB.isoToday(120)) { err.textContent = "That's more than 4 months away – check the date."; d.focus(); return; }
         const where = f.querySelector("#bkWhere");
-        const args = { p_registration: reg, p_date: day, p_notes: f.querySelector("#bkNotes").value, p_person: m.person.code };
+        const args = { p_registration: reg, p_date: d.value, p_notes: f.querySelector("#bkNotes").value, p_person: m.person.code };
         if (isSvc) args.p_provider_id = +where.value; else args.p_centre_id = +where.value;
         const btn = f.querySelector("[type=submit]");
         btn.disabled = true; btn.textContent = "Booking…";
