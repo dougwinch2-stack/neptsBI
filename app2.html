@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>neptsBI</title>
   <meta name="dougs-wallboard" content="on">
-  <!-- ?v=45 makes browsers fetch a matching set of files after each update -->
-  <link rel="stylesheet" href="dougs.css?v=45">
-  <link rel="stylesheet" href="neptsbi.css?v=45">
-  <script src="dougs.js?v=45"></script>
+  <!-- ?v=46 makes browsers fetch a matching set of files after each update -->
+  <link rel="stylesheet" href="dougs.css?v=46">
+  <link rel="stylesheet" href="neptsbi.css?v=46">
+  <script src="dougs.js?v=46"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-  <script src="neptsbi.js?v=45"></script>
+  <script src="neptsbi.js?v=46"></script>
   <style>
     /* ===== New layout (trial) – kept here so the current app is untouched ===== */
     .burger { background: none; border: 0; color: inherit; padding: 6px; margin: 0 4px 0 -6px; cursor: pointer; display: inline-flex; border-radius: 8px; }
@@ -451,9 +451,9 @@
       if (isReg(check)) {
         const d = v.daily[check];
         return { facts: `<dl class="facts" style="font-size:var(--text-md);row-gap:var(--space-2)">` +
-          row("Today's check", !d ? '<span class="muted">Not checked yet today</span>' : d.ok ? '<span class="text-ok" style="font-weight:700">On board and working</span>'
+          row("Today's check", !d ? '<span class="muted">Not checked</span>' : d.ok ? '<span class="text-ok" style="font-weight:700">OK</span>'
             : `<span class="text-danger" style="font-weight:700">No – ${esc(d.note || NO_TEXT[check])}</span>`) +
-          row("Which one", `<span class="muted">Not recorded – ${check === "firstaid" ? "kits are base stock, each with its own expiry" : (check === "defib" ? "defibs" : "extinguishers") + " are base stock, tested on the check day"}</span>`) +
+          row("Which one", '<span class="muted">Not tracked – base stock</span>') +
           `</dl>`, action: d && !d.ok && canAct() ? `<button class="btn btn--primary" type="button" data-dailyfix="${reg}" data-kind="${check}">Sort it</button>` : "" };
       }
       if (check === "fire" || check === "defib") {
@@ -1428,7 +1428,7 @@
           <div><span class="reg" style="font-size:1.05rem">${esc(reg)}</span>
             <div class="lf-hint">${isSvc ? svcWhat(s) : motWhat(v)}${s.booked && !s.awaiting_result ? ` · booked ${NB.fmtDay(s.booking_date, true)}` : ""}${rq && !s.booked ? ` · ${lcFirst(reqText(rq))} (${esc(rq.place_name)})` : ""}</div></div>
           <div class="field"><label for="bkDate">Date</label>
-            <div class="lf-hint" style="margin:0 0 4px">${c.hasRequests ? "Booked by phone or their system? Enter the date and press Booked. Or press Email to ask the garage for this date." : ""}</div>
+            <div class="lf-hint" style="margin:0 0 4px">${c.hasRequests ? "Booked? Enter the date. Or email the garage." : ""}</div>
             <input class="input" id="bkDate" type="date" value="${suggest}" min="${today()}" max="${NB.isoToday(120)}" required>
             <div class="lf-hint" data-prev></div></div>
           <div class="field"><label for="bkWhere">${isSvc ? "Workshop" : "Test centre"}</label>
@@ -1464,7 +1464,7 @@
         await reload();
         p.close();
         render();
-        toast(`<strong>${esc(reg)}</strong> – email to ${esc(place.name)} ready to send · shows "Requested" until you press Booked`);
+        toast(`<strong>${esc(reg)}</strong> – email ready to send`);
       });
       const prev = () => { f.querySelector("[data-prev]").textContent = d.value ? NB.fmtDay(d.value) + (d.value === today() ? " – today" : "") : ""; };
       d.addEventListener("input", prev); prev();
@@ -1866,7 +1866,7 @@
     // VOR: why and since when (MOT rules today; breakdowns etc. come with "Mark VOR")
     function vorInfo(v) {
       if (!offRoad(v)) return null;
-      if (v.awaiting_result) return { why: dvsaPeek(v) ? "Tested – DVSA result to confirm" : "Tested – result not logged", since: v.booking_date };
+      if (v.awaiting_result) return { why: dvsaPeek(v) ? "DVSA result to confirm" : "Result not logged", since: v.booking_date };
       if (v.last_test_result === "Fail" && (!v.last_pass_date || v.last_test_date > v.last_pass_date))
         return { why: "Failed MOT – " + (v.booked ? "retest " + shortDate(v.booking_date) : reqOf(v, "mot") ? "retest " + lcFirst(reqText(reqOf(v, "mot"))) : "retest not booked"), since: v.last_test_date };
       const rq = !v.booked && reqOf(v, "mot");
@@ -1881,7 +1881,7 @@
       CHECKS.filter(ch => ch.live).forEach(ch => isReg(ch.key)
         ? regItems(list, ch.key).filter(i => regBucket(i, "overdue") || regBucket(i, "soon")).forEach(i => out.push({ item: i, check: ch.key,
             group: i.status === "Overdue" ? "overdue" : "soon", act: ch.key === "firstaid" ? "Restock" : i.status === "Overdue" ? "Log test" : "Arrange test", due: i.due_date,
-            why: ch.key === "firstaid" ? (i.status === "Overdue" ? "Out of date since " : "Runs out ") + shortDate(i.due_date) + " – bring it in" : i.missed ? "Missed on check day " + shortDate(i.last_check_day) : (i.status === "Overdue" ? "Out of date since " : "Runs out ") + shortDate(i.due_date) }))
+            why: ch.key === "firstaid" ? (i.status === "Overdue" ? "Expired " : "Expires ") + shortDate(i.due_date) : i.missed ? "Missed on check day " + shortDate(i.last_check_day) : (i.status === "Overdue" ? "Out of date since " : "Runs out ") + shortDate(i.due_date) }))
         : list.forEach(v => {
         const s = S(v, ch.key), k = ch.key;
         const over = phoneBucket(v, k, "overdue"), soon = phoneBucket(v, k, "soon");
@@ -1919,9 +1919,9 @@
             <div><strong>${mine.length ? mine.length + " thing" + (mine.length === 1 ? "" : "s") + " to do" : "Nothing to do"}</strong>
               <div class="muted">${parts.map(([g, n]) => n + " " + word[g]).join(" · ") || "All green"}</div></div>
             <span aria-hidden="true">›</span></a>` : "") +
-        `<a class="n2-vor" href="${link("vor", { view: vq })}"><span>VOR <span class="muted" style="font-weight:400">vehicles off road</span></span>
+        `<a class="n2-vor" href="${link("vor", { view: vq })}"><span>VOR</span>
             <span class="ph-n ${vor ? "ph-n--bad" : "ph-n--ok"}">${vor}</span></a>` +
-        (c.hasRegister ? `<a class="n2-vor" href="${link("atrisk", { view: vq })}"><span>At risk <span class="muted" style="font-weight:400">defib, extinguisher or first aid</span></span>
+        (c.hasRegister ? `<a class="n2-vor" href="${link("atrisk", { view: vq })}"><span>At risk</span>
             <span class="ph-n ${atRisk(list).length ? "ph-n--warn" : "ph-n--ok"}">${atRisk(list).length}</span></a>` : "");
     }
 
@@ -1942,7 +1942,7 @@
       const view = allowedView(q.get("view"));
       const list = c.vehicles.filter(v => inView(v, view));
       const items = myItems(list), oneBase = view.startsWith("b:");
-      const head = { vor: "Get back on the road", today: "Running at risk", overdue: "Overdue", soon: "Due soon – to book" };
+      const head = { vor: "VOR", today: "At risk", overdue: "Overdue", soon: "To book" };
       const rows = arr => `<div class="ph-list"><table><tbody>${arr.map(it => (it.item
           ? `<tr data-item="${it.item.id}" tabindex="0"><td><span class="reg reg--item">${esc(it.item.asset_no)}</span>${oneBase ? "" : `<div class="small muted">${esc(c.baseById.get(it.item.base_id).name)}</div>`}</td>`
           : `<tr ${it.daily ? "data-daily" : "data-open"}="${esc(it.v.registration)}" data-check="${it.check}" tabindex="0">
@@ -1950,11 +1950,11 @@
           <td>${it.daily ? NO_TEXT[it.check] : CHECK_NAME[it.check] + (it.item && it.check !== "firstaid" ? " test" : "")}<div class="small muted">${esc(it.why)}</div></td>
           <td class="n2-act">${it.act} ›</td></tr>`).join("")}</tbody></table></div>`;
       main.innerHTML = wrap(backToHome(view) + `<h1 style="margin:0">My list <span class="muted">(${items.length})</span></h1>
-        <p class="ph-sub">${esc(viewName(view))} – things to do now</p>` +
+        <p class="ph-sub">${esc(viewName(view))}</p>` +
         (items.length ? ["vor", "today", "overdue", "soon"].map(g => {
           const part = items.filter(i => i.group === g);
           return part.length ? `<h2 class="n2-sec">${head[g]} <span class="muted">(${part.length})</span></h2>${rows(part)}` : "";
-        }).join("") : `<div class="empty">Nothing to do – all green.</div>`));
+        }).join("") : `<div class="empty">All clear.</div>`));
       wireRows(main);
     }
 
@@ -1969,13 +1969,13 @@
       const view = allowedView(q.get("view"));
       const list = c.vehicles.filter(v => inView(v, view));
       const rows = atRisk(list), oneBase = view.startsWith("b:");
-      main.innerHTML = wrap(backToHome(view) + `<h1 style="margin:0">Running at risk <span class="muted">(${rows.length})</span></h1>
-        <p class="ph-sub">On the road, but today's daily check reported a problem – ${esc(viewName(view))}.</p>` +
+      main.innerHTML = wrap(backToHome(view) + `<h1 style="margin:0">At risk <span class="muted">(${rows.length})</span></h1>
+        <p class="ph-sub">${esc(viewName(view))} · from today's daily checks</p>` +
         (rows.length ? `<div class="ph-list"><table><thead><tr><th>Reg</th><th>Why</th><th>Reported</th></tr></thead><tbody>${rows.map(r => r.items.map(x => `<tr data-daily="${esc(r.v.registration)}" data-check="${x.item}" tabindex="0">
             <td><span class="reg">${esc(r.v.registration)}</span>${oneBase ? "" : `<div class="small muted">${esc(r.v.base_name)}</div>`}</td>
             <td>${NO_TEXT[x.item]}<div class="small muted">${esc(x.d.note || "")}</div></td>
             <td>${NB.fmtDateTime(x.d.recorded_at).replace(/^.*?(\d{1,2}:\d{2}).*$/, "$1")}</td></tr>`).join("")).join("")}</tbody></table></div>`
-          : `<div class="empty">Nothing running at risk.</div>`));
+          : `<div class="empty">None.</div>`));
       wireRows(main);
     }
 
@@ -1998,14 +1998,14 @@
       const sec = (title, arr, empty) => `<h2 class="n2-sec">${title} <span class="muted">(${arr.length})</span></h2>` + (arr.length ? table(arr) : `<p class="muted">${empty}</p>`);
       const shelfOk = shelf.filter(k => k.status === "OK").length;
       main.innerHTML = wrap(backToHome(view) + `<h1 style="margin:0">First aid kits <span class="muted">(${kits.length})</span></h1>
-        <p class="ph-sub">${esc(viewName(view))} – each kit's expiry is its earliest item. Kits aren't linked to vans.</p>
+        <p class="ph-sub">${esc(viewName(view))}</p>
         <div class="n2-facts">
           <div class="n2-fact"><b class="${out.length ? "text-danger" : "text-ok"}">${out.length}</b><span>Out of date</span></div>
           <div class="n2-fact"><b class="${soon.length ? "text-warn" : "text-ok"}">${soon.length}</b><span>Due in 60 days</span></div>
           <div class="n2-fact"><b class="${shelfOk ? "text-ok" : "text-danger"}">${shelfOk}</b><span>In stock</span></div>
         </div>` +
-        sec("Out of date – bring in", out, "None.") +
-        sec("Running out in the next 60 days", soon, "None.") +
+        sec("Out of date", out, "None.") +
+        sec("Due in 60 days", soon, "None.") +
         sec("In stock", shelf, "No kits in stock.") +
         `<details style="margin-top:16px"><summary class="n2-sec" style="cursor:pointer">All kits (${kits.length})</summary>${table(kits)}</details>`);
       wireRows(main);
@@ -2023,7 +2023,7 @@
             <td>${esc(x.why)}</td>
             <td>${shortDate(x.since)}<div class="small muted">${daysAgo(x.since)} day${daysAgo(x.since) === 1 ? "" : "s"}</div></td></tr>`).join("")}</tbody></table></div>`;
       let body = "";
-      if (!vors.length) body = `<div class="empty">No vehicles off road – all available.</div>`;
+      if (!vors.length) body = `<div class="empty">None.</div>`;
       else if (oneBase) body = table(vors);
       else {
         const groups = view === "all" ? c.bases : c.bases.filter(b => "r:" + b.region_id === view);
@@ -2033,7 +2033,7 @@
         }).join("");
       }
       main.innerHTML = wrap(backToHome(view) + `<h1 style="margin:0">VOR <span class="muted">(${vors.length})</span></h1>
-        <p class="ph-sub">Vehicles off road – ${esc(viewName(view))}. Longest first.</p>${body}`);
+        <p class="ph-sub">${esc(viewName(view))} · longest first</p>${body}`);
       wireRows(main);
     }
 
@@ -2051,12 +2051,12 @@
       [res, dres, sres].forEach(r => { if (r.error) throw r.error; });
       const age = Math.max(0, Math.floor((Date.now() - NB.parseDate(v.first_registered)) / (365.25 * 864e5)));
       const vi = vorInfo(v);
-      const riskLine = dailyNo([v]).map(x => NO_TEXT[x.item] + " reported today").join(" · ");
+      const riskLine = dailyNo([v]).map(x => NO_TEXT[x.item]).join(" · ");
       const banner = vi
-        ? `<div class="n2-banner n2-banner--bad">VOR – vehicle off road<span>${esc(vi.why)} · since ${NB.fmtDay(vi.since)} (${daysAgo(vi.since)} days)</span></div>` +
-          (riskLine ? `<div class="n2-banner n2-banner--warn">Also at risk<span>${riskLine}</span></div>` : "")
+        ? `<div class="n2-banner n2-banner--bad">VOR<span>${esc(vi.why)} · since ${NB.fmtDay(vi.since)} (${daysAgo(vi.since)} days)</span></div>` +
+          (riskLine ? `<div class="n2-banner n2-banner--warn">At risk<span>${riskLine}</span></div>` : "")
         : dailyNo([v]).length
-        ? `<div class="n2-banner n2-banner--warn">Running at risk<span>${dailyNo([v]).map(x => NO_TEXT[x.item] + " reported today").join(" · ")}</span></div>`
+        ? `<div class="n2-banner n2-banner--warn">At risk<span>${dailyNo([v]).map(x => NO_TEXT[x.item]).join(" · ")}</span></div>`
         : `<div class="n2-banner n2-banner--ok">OK to use</div>`;
       const st = (v2, k) => {
         if (isReg(k)) { const d = v2.daily[k]; return !d ? '<span class="muted">Not checked today</span>' : d.ok ? '<span class="text-ok" style="font-weight:700">On board</span>' : '<span class="text-danger" style="font-weight:700">Not working</span>'; }
@@ -2115,7 +2115,7 @@
       const stat = i.status === "Overdue" ? '<span class="text-danger" style="font-weight:700">Out of date</span>'
         : i.status === "Due soon" ? '<span class="text-warn" style="font-weight:700">Due soon</span>' : '<span class="text-ok" style="font-weight:700">In date</span>';
       p.el.innerHTML = `<div class="panel__body">
-          <p class="muted" style="margin-top:0">${i.kind === "defib" ? "Defib" : "Fire extinguisher"}${i.spare ? " · spare" : ""} · ${esc(c.baseById.get(i.base_id).name)} stock</p>
+          <p class="muted" style="margin-top:0">${i.kind === "defib" ? "Defib" : "Fire extinguisher"}${i.spare ? " · in stock" : ""} · ${esc(c.baseById.get(i.base_id).name)}</p>
           <dl class="facts" style="font-size:var(--text-md);row-gap:var(--space-2)">
             ${row("Status", stat)}
             ${i.missed ? row("Check day", `<span class="text-danger" style="font-weight:700">Missed on ${NB.fmtDay(i.last_check_day)}</span>`) : ""}
@@ -2161,13 +2161,13 @@
       const stat = k.status === "Overdue" ? '<span class="text-danger" style="font-weight:700">Out of date</span>'
         : k.status === "Due soon" ? '<span class="text-warn" style="font-weight:700">Due soon</span>' : '<span class="text-ok" style="font-weight:700">In date</span>';
       p.el.innerHTML = `<div class="panel__body">
-          <p class="muted" style="margin-top:0">First aid kit${k.spare ? " · in stock" : ""} · ${esc(c.baseById.get(k.base_id).name)} stock</p>
+          <p class="muted" style="margin-top:0">First aid kit${k.spare ? " · in stock" : ""} · ${esc(c.baseById.get(k.base_id).name)}</p>
           <dl class="facts" style="font-size:var(--text-md);row-gap:var(--space-2)">
             <dt>Status</dt><dd>${stat}</dd>
-            <dt>Expires</dt><dd>${NB.fmtDay(k.due_date)} <span class="muted">(earliest item)</span></dd>
+            <dt>Expires</dt><dd>${NB.fmtDay(k.due_date)}</dd>
             <dt>Last restocked</dt><dd>${k.last_restock ? NB.fmtDay(k.last_restock) : '<span class="muted">Not recorded</span>'}</dd>
           </dl>
-          ${k.status !== "OK" ? `<p class="small muted">Kits aren't linked to vans. If ${esc(k.asset_no)} isn't on the shelf, ask whoever has it to bring it in and take a stocked one.</p>` : ""}
+          ${k.status !== "OK" ? `<p class="small muted">Not linked to a van – ask who has it.</p>` : ""}
           <div data-form></div></div>
         ${canAct() ? `<div class="panel__foot"><button class="btn ${k.status === "OK" ? "btn--ghost" : "btn--primary"}" type="button" data-restock>Restocked</button></div>` : ""}`;
       const b = p.el.querySelector("[data-restock]");
@@ -2175,7 +2175,7 @@
       b.addEventListener("click", () => {
         const box = p.el.querySelector("[data-form]");
         box.innerHTML = `<div class="lf" style="margin-top:var(--space-4)">
-            <div class="field"><label for="kitExp">New expiry <span class="muted">(earliest item now in the kit)</span></label>
+            <div class="field"><label for="kitExp">New expiry</label>
               <input class="input" id="kitExp" inputmode="numeric" placeholder="dd/mm/yyyy" autocomplete="off"></div>
             <div class="errbox" data-err role="alert"></div></div>`;
         box.querySelector("#kitExp").focus();
@@ -2183,12 +2183,12 @@
         b.onclick = async () => {
           const err = box.querySelector("[data-err]"), day = NB.parseTyped(box.querySelector("#kitExp").value);
           err.textContent = "";
-          if (!day || day <= today()) { err.textContent = "Type the new expiry as dd/mm/yyyy – it must be after today."; return; }
+          if (!day || day <= today()) { err.textContent = "Type a date after today, as dd/mm/yyyy."; return; }
           b.disabled = true;
           const r = await NB.db.rpc("restock_kit", { p_item_id: k.id, p_new_expiry: day, p_person: m.person.code });
           if (r.error) { err.textContent = NB.friendlyError(r.error); b.disabled = false; return; }
           await reload(); p.close(); render();
-          toast(`<strong>${esc(k.asset_no)}</strong> – restocked · expires ${NB.fmtDay(day, true)} · new label`);
+          toast(`<strong>${esc(k.asset_no)}</strong> – restocked · expires ${NB.fmtDay(day, true)}`);
         };
       }, { once: true });
     }
@@ -2204,7 +2204,7 @@
             <dt>Today's check</dt><dd>${!d ? '<span class="muted">Not checked yet</span>' : d.ok ? '<span class="text-ok" style="font-weight:700">On board and working</span>'
               : `<span class="text-danger" style="font-weight:700">${NO_TEXT[item]}</span><div class="small">${esc(d.note || "")}</div><div class="small muted">Reported ${NB.fmtDateTime(d.recorded_at)}</div>`}</dd>
           </dl>
-          ${d && !d.ok ? `<p>${item === "firstaid" ? "Swap it for a stocked kit from the office shelf" : "Fit a working " + word + " from the base's stock"}, then confirm.</p>` : ""}
+          ${d && !d.ok ? `<p>${item === "firstaid" ? "Swap for a kit from stock" : "Fit one from stock"}, then confirm.</p>` : ""}
           <div class="errbox" data-err role="alert"></div>
           <p style="margin-top:var(--space-4)"><a href="${link("van/" + reg)}">Ambulance summary ›</a></p></div>
         ${d && !d.ok && canAct() ? `<div class="panel__foot"><button class="btn btn--primary" type="button" data-fixed>${item === "firstaid" ? "Good kit now on board" : "Working " + word + " now on board"}</button></div>`
@@ -2213,7 +2213,7 @@
       const u = p.el.querySelector("[data-used]");
       if (u) u.addEventListener("click", async () => {
         u.disabled = true;
-        const r = await NB.db.rpc("log_daily_check", { p_registration: reg, p_item: "firstaid", p_ok: false, p_note: "Items used at an incident – swap before the next shift", p_person: m.person.code });
+        const r = await NB.db.rpc("log_daily_check", { p_registration: reg, p_item: "firstaid", p_ok: false, p_note: "Items used – swap before next shift", p_person: m.person.code });
         if (r.error) { p.el.querySelector("[data-err]").textContent = NB.friendlyError(r.error); u.disabled = false; return; }
         await reload(); p.close(); render();
         toast(`<strong>${esc(reg)}</strong> – first aid kit to swap before the next shift`);
@@ -2242,7 +2242,7 @@
         item("#/", "Home", "", cur === "") +
         (canAct() ? item("#/mylist", "My list", n(mine, true), cur === "mylist") : "") +
         item("#/vor", "VOR", n(vor, true), cur === "vor") +
-        (c.hasRegister ? item("#/atrisk", "Running at risk", n(atRisk(list).length, true), cur === "atrisk") : "") +
+        (c.hasRegister ? item("#/atrisk", "At risk", n(atRisk(list).length, true), cur === "atrisk") : "") +
         `<div class="drawer__label">Checks</div>` +
         CHECKS.filter(ch => ch.live).map(ch => item(link("", { check: ch.key }), ch.label, n(phoneCount(list, ch.key, "overdue"), true))).join("") +
         (c.hasKits ? item(link("", { check: "firstaid" }), "First aid kits – all", "", cur === "kits") : "") +
