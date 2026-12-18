@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>neptsBI</title>
   <meta name="dougs-wallboard" content="on">
-  <!-- ?v=42 makes browsers fetch a matching set of files after each update -->
-  <link rel="stylesheet" href="dougs.css?v=42">
-  <link rel="stylesheet" href="neptsbi.css?v=42">
-  <script src="dougs.js?v=42"></script>
+  <!-- ?v=43 makes browsers fetch a matching set of files after each update -->
+  <link rel="stylesheet" href="dougs.css?v=43">
+  <link rel="stylesheet" href="neptsbi.css?v=43">
+  <script src="dougs.js?v=43"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-  <script src="neptsbi.js?v=42"></script>
+  <script src="neptsbi.js?v=43"></script>
   <style>
     /* ===== New layout (trial) – kept here so the current app is untouched ===== */
     .burger { background: none; border: 0; color: inherit; padding: 6px; margin: 0 4px 0 -6px; cursor: pointer; display: inline-flex; border-radius: 8px; }
@@ -2174,7 +2174,17 @@
           ${d && !d.ok ? `<p>${item === "firstaid" ? "Swap it for a stocked kit from the office shelf" : "Fit a working " + word + " from the base's stock"}, then confirm.</p>` : ""}
           <div class="errbox" data-err role="alert"></div>
           <p style="margin-top:var(--space-4)"><a href="${link("van/" + reg)}">Ambulance summary ›</a></p></div>
-        ${d && !d.ok && canAct() ? `<div class="panel__foot"><button class="btn btn--primary" type="button" data-fixed>${item === "firstaid" ? "Good kit now on board" : "Working " + word + " now on board"}</button></div>` : ""}`;
+        ${d && !d.ok && canAct() ? `<div class="panel__foot"><button class="btn btn--primary" type="button" data-fixed>${item === "firstaid" ? "Good kit now on board" : "Working " + word + " now on board"}</button></div>`
+          : item === "firstaid" && canAct() ? `<div class="panel__foot"><button class="btn btn--ghost" type="button" data-used>Items used – swap kit</button></div>` : ""}`;
+      // Items used at an incident: the kit must be swapped before the next shift
+      const u = p.el.querySelector("[data-used]");
+      if (u) u.addEventListener("click", async () => {
+        u.disabled = true;
+        const r = await NB.db.rpc("log_daily_check", { p_registration: reg, p_item: "firstaid", p_ok: false, p_note: "Items used at an incident – swap before the next shift", p_person: m.person.code });
+        if (r.error) { p.el.querySelector("[data-err]").textContent = NB.friendlyError(r.error); u.disabled = false; return; }
+        await reload(); p.close(); render();
+        toast(`<strong>${esc(reg)}</strong> – first aid kit to swap before the next shift`);
+      });
       const b = p.el.querySelector("[data-fixed]");
       if (b) b.addEventListener("click", async () => {
         b.disabled = true;
