@@ -301,17 +301,6 @@
     sw.addEventListener("click", function (e) { e.preventDefault(); signOut(); });
     panel.appendChild(sw);
 
-    // Compare layouts: the current app and the new layout (trial) open the same screen
-    if (/\/app2?\.html$/.test(location.pathname)) {
-      var lay = document.createElement("a");
-      var isNew = /app2\.html$/.test(location.pathname);
-      lay.className = "settings__link settings__row";
-      lay.dataset.nb = "layout";
-      lay.textContent = isNew ? "Old layout" : "Try new layout";
-      lay.addEventListener("click", function (e) { e.preventDefault(); location.href = (isNew ? "app.html" : "app2.html") + location.hash; });
-      panel.appendChild(lay);
-    }
-
     var reset = document.createElement("button");
     reset.type = "button";
     reset.className = "settings__link settings__row";
