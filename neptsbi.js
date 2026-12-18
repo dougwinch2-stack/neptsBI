@@ -189,9 +189,11 @@
       db.from("equipment_register").select("*"),
       db.from("vehicle_daily").select("*"),
       // First aid kits (15_first_aid_kits.sql) – optional
-      db.from("kit_register").select("*")
+      db.from("kit_register").select("*"),
+      // Vehicle problems reported by crews (16_vehicle_problems.sql) – optional
+      db.from("problem_list").select("*")
     ]);
-    for (var i = 0; i < results.length - 6; i++) if (results[i].error) throw results[i].error;
+    for (var i = 0; i < results.length - 7; i++) if (results[i].error) throw results[i].error;
 
     var c = {
       regions: results[0].data, bases: results[1].data, roles: results[2].data,
@@ -241,6 +243,11 @@
     c.vehicles.forEach(function (v) { v.daily = dy.get(v.id) || {}; });
     c.hasKits = !results[18].error;
     c.kits = c.hasKits ? results[18].data : [];
+    c.hasProblems = !results[19].error;
+    c.problems = c.hasProblems ? results[19].data : [];
+    var pm = new Map();
+    c.problems.forEach(function (p) { if (!pm.has(p.vehicle_id)) pm.set(p.vehicle_id, []); pm.get(p.vehicle_id).push(p); });
+    c.vehicles.forEach(function (v) { v.problems = pm.get(v.id) || []; });
     c.vehicles.forEach(function (v) { v.clean = cl.get(v.id) || { status: "OK", booked: false }; });
     c.weekly = results[8].data;
     c.weekday = results[9].data;

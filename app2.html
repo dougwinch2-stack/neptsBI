@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>neptsBI</title>
   <meta name="dougs-wallboard" content="on">
-  <!-- ?v=47 makes browsers fetch a matching set of files after each update -->
-  <link rel="stylesheet" href="dougs.css?v=47">
-  <link rel="stylesheet" href="neptsbi.css?v=47">
-  <script src="dougs.js?v=47"></script>
+  <!-- ?v=48 makes browsers fetch a matching set of files after each update -->
+  <link rel="stylesheet" href="dougs.css?v=48">
+  <link rel="stylesheet" href="neptsbi.css?v=48">
+  <script src="dougs.js?v=48"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-  <script src="neptsbi.js?v=47"></script>
+  <script src="neptsbi.js?v=48"></script>
   <style>
     /* ===== New layout (trial) – kept here so the current app is untouched ===== */
     .burger { background: none; border: 0; color: inherit; padding: 6px; margin: 0 4px 0 -6px; cursor: pointer; display: inline-flex; border-radius: 8px; }
@@ -1864,7 +1864,17 @@
     const daysAgo = iso => Math.max(0, NB.daysBetween(iso, today()));
 
     // VOR: why and since when (MOT rules today; breakdowns etc. come with "Mark VOR")
+    // Safety problems reported by crews make a van VOR until fixed or confirmed safe (16_vehicle_problems.sql)
+    const openProblems = v => (v.problems || []).filter(p => p.status === "Open" || p.status === "In progress");
+    const probVor = v => (v.problems || []).filter(p => p.vor).sort((a, b) => a.reported_at.localeCompare(b.reported_at))[0] || null;
+    const isVor = v => offRoad(v) || !!probVor(v);
     function vorInfo(v) {
+      const mv = motVor(v);
+      if (mv) return mv;
+      const pv = probVor(v);
+      return pv ? { why: "Safety problem – " + pv.description, since: pv.reported_at.slice(0, 10), problem: pv.id } : null;
+    }
+    function motVor(v) {
       if (!offRoad(v)) return null;
       if (v.awaiting_result) return { why: dvsaPeek(v) ? "DVSA result to confirm" : "Result not logged", since: v.booking_date };
       if (v.last_test_result === "Fail" && (!v.last_pass_date || v.last_test_date > v.last_pass_date))
@@ -1872,7 +1882,7 @@
       const rq = !v.booked && reqOf(v, "mot");
       return { why: "MOT expired – " + (v.booked ? "booked " + shortDate(v.booking_date) : rq ? lcFirst(reqText(rq)) : "not booked"), since: v.due_date };
     }
-    const vorList = list => list.filter(v => offRoad(v)).map(v => ({ v, ...vorInfo(v) }))
+    const vorList = list => list.filter(v => isVor(v)).map(v => ({ v, ...vorInfo(v) }))
       .sort((a, b) => a.since.localeCompare(b.since));
 
     // My list: only things I can do something about now (a booked van is waiting, not a job)
@@ -1902,22 +1912,24 @@
         else act = over ? "Log check" : "Arrange check";
         const due = k === "service" ? s.effective_due_date : (k === "mot" ? v.due_date : s.due_date);
         const why = k === "mot" && v.awaiting_result ? (dvsaPeek(v) ? "DVSA result in" : "Not logged")
-          : k === "mot" && over ? vorInfo(v).why.replace(/^MOT /, "").replace(/^\w/, ch => ch.toUpperCase()) : shortWhy(v, k);
+          : k === "mot" && over ? motVor(v).why.replace(/^MOT /, "").replace(/^\w/, ch => ch.toUpperCase()) : shortWhy(v, k);
         out.push({ v, check: k, group, act, due, why });
       }));
       dailyNo(list).forEach(x => out.push({ v: x.v, check: x.item, daily: true, group: "today", act: "Sort it", due: x.d.check_date, why: x.d.note || "Reported not working" }));
-      const order = { vor: 0, today: 1, overdue: 2, soon: 3 };
+      list.forEach(v => openProblems(v).filter(p => p.vor || p.status === "Open").forEach(p => out.push({ v, problem: p, check: "problem",
+        group: p.vor ? "vor" : "problems", act: p.status === "Open" ? "Take it" : "Sort it", due: p.reported_at.slice(0, 10), why: p.description })));
+      const order = { vor: 0, today: 1, problems: 2, overdue: 3, soon: 4 };
       return out.sort((a, b) => order[a.group] - order[b.group] || (a.due || "").localeCompare(b.due || ""));
     }
 
     function homeTop(list, vq) {
-      const vor = list.filter(v => offRoad(v)).length;
+      const vor = list.filter(v => isVor(v)).length;
       const mine = canAct() ? myItems(list) : [];
-      const parts = ["vor", "today", "overdue", "soon"].map(g => [g, mine.filter(i => i.group === g).length]).filter(x => x[1]);
-      const word = { vor: "VOR", today: "at risk", overdue: "overdue", soon: "to book" };
+      const parts = ["vor", "today", "problems", "overdue", "soon"].map(g => [g, mine.filter(i => i.group === g).length]).filter(x => x[1]);
+      const word = { vor: "VOR", today: "at risk", problems: "problems", overdue: "overdue", soon: "to book" };
       return (canAct() ? `<a class="n2-todo" href="${link("mylist", { view: vq })}">
             <div><strong>${mine.length ? mine.length + " thing" + (mine.length === 1 ? "" : "s") + " to do" : "Nothing to do"}</strong>
-              <div class="muted">${parts.map(([g, n]) => n + " " + word[g]).join(" · ") || "All green"}</div></div>
+              <div class="muted">${parts.map(([g, n]) => n + " " + (g === "problems" && n === 1 ? "problem" : word[g])).join(" · ") || "All green"}</div></div>
             <span aria-hidden="true">›</span></a>` : "") +
         `<a class="n2-vor" href="${link("vor", { view: vq })}"><span>VOR</span>
             <span class="ph-n ${vor ? "ph-n--bad" : "ph-n--ok"}">${vor}</span></a>` +
@@ -1929,8 +1941,8 @@
       return `<a class="back-link" href="${link("", { view: view === defaultView() ? "" : view })}">${esc(view === "all" ? "Whole company" : viewName(view))}</a>`;
     }
     function wireRows(root) {
-      root.querySelectorAll("tr[data-open], tr[data-item], tr[data-daily]").forEach(tr => {
-        const go = () => tr.dataset.item ? openItemPanel(+tr.dataset.item)
+      root.querySelectorAll("tr[data-open], tr[data-item], tr[data-daily], tr[data-problem]").forEach(tr => {
+        const go = () => tr.dataset.problem ? openProblemPanel(+tr.dataset.problem) : tr.dataset.item ? openItemPanel(+tr.dataset.item)
           : tr.dataset.daily ? openDailyPanel(tr.dataset.daily, tr.dataset.check) : openVanPanel(tr.dataset.open, tr.dataset.check);
         tr.addEventListener("click", go);
         tr.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
@@ -1942,8 +1954,12 @@
       const view = allowedView(q.get("view"));
       const list = c.vehicles.filter(v => inView(v, view));
       const items = myItems(list), oneBase = view.startsWith("b:");
-      const head = { vor: "VOR", today: "At risk", overdue: "Overdue", soon: "To book" };
-      const rows = arr => `<div class="ph-list"><table><tbody>${arr.map(it => (it.item
+      const head = { vor: "VOR", today: "At risk", problems: "Problems", overdue: "Overdue", soon: "To book" };
+      const rows = arr => `<div class="ph-list"><table><tbody>${arr.map(it => it.problem
+          ? `<tr data-problem="${it.problem.id}" tabindex="0"><td><span class="reg">${esc(it.v.registration)}</span>${oneBase ? "" : `<div class="small muted">${esc(it.v.base_name)}</div>`}</td>
+             <td>${it.problem.safety ? '<span class="text-danger" style="font-weight:700">Safety</span>' : "Problem"}<div class="small muted">${esc(it.why)}</div></td>
+             <td class="n2-act">${it.act} ›</td></tr>`
+          : (it.item
           ? `<tr data-item="${it.item.id}" tabindex="0"><td><span class="reg reg--item">${esc(it.item.asset_no)}</span>${oneBase ? "" : `<div class="small muted">${esc(c.baseById.get(it.item.base_id).name)}</div>`}</td>`
           : `<tr ${it.daily ? "data-daily" : "data-open"}="${esc(it.v.registration)}" data-check="${it.check}" tabindex="0">
           <td><span class="reg">${esc(it.v.registration)}</span>${oneBase ? "" : `<div class="small muted">${esc(it.v.base_name)}</div>`}</td>`) + `
@@ -1951,7 +1967,7 @@
           <td class="n2-act">${it.act} ›</td></tr>`).join("")}</tbody></table></div>`;
       main.innerHTML = wrap(backToHome(view) + `<h1 style="margin:0">My list <span class="muted">(${items.length})</span></h1>
         <p class="ph-sub">${esc(viewName(view))}</p>` +
-        (items.length ? ["vor", "today", "overdue", "soon"].map(g => {
+        (items.length ? ["vor", "today", "problems", "overdue", "soon"].map(g => {
           const part = items.filter(i => i.group === g);
           return part.length ? `<h2 class="n2-sec">${head[g]} <span class="muted">(${part.length})</span></h2>${rows(part)}` : "";
         }).join("") : `<div class="empty">All clear.</div>`));
@@ -2019,7 +2035,7 @@
       const vors = vorList(list), oneBase = view.startsWith("b:");
       const table = arr => `<div class="ph-list"><table>
           <thead><tr><th>Reg</th><th>Why</th><th>VOR since</th></tr></thead>
-          <tbody>${arr.map(x => `<tr data-open="${esc(x.v.registration)}" data-check="mot" tabindex="0">
+          <tbody>${arr.map(x => `<tr ${x.problem ? `data-problem="${x.problem}"` : `data-open="${esc(x.v.registration)}" data-check="mot"`} tabindex="0">
             <td><span class="reg">${esc(x.v.registration)}</span></td>
             <td>${esc(x.why)}</td>
             <td>${shortDate(x.since)}<div class="small muted">${daysAgo(x.since)} day${daysAgo(x.since) === 1 ? "" : "s"}</div></td></tr>`).join("")}</tbody></table></div>`;
@@ -2086,6 +2102,12 @@
         <div class="ph-list n2-checks"><table><thead><tr><th>Check</th><th>Status</th><th>Next</th></tr></thead>
           <tbody>${CHECKS.filter(ch => ch.live).map(ch => `<tr ${isReg(ch.key) ? "data-daily" : "data-open"}="${esc(v.registration)}" data-check="${ch.key}" tabindex="0">
             <td>${ch.label}</td><td>${st(v, ch.key)}</td><td>${next(ch.key)}</td></tr>`).join("")}</tbody></table></div>
+        ${c.hasProblems ? `<h2 class="n2-sec">Problems <span class="muted">(${openProblems(v).length} open)</span></h2>
+          <p style="margin:0 0 8px"><button class="btn btn--ghost" type="button" data-report>Report a problem</button></p>
+          ${v.problems.length ? `<div class="ph-list"><table><tbody>${v.problems.slice().sort((a, b) => ((a.status === "Open" || a.status === "In progress") ? 0 : 1) - ((b.status === "Open" || b.status === "In progress") ? 0 : 1) || b.reported_at.localeCompare(a.reported_at))
+            .map(p => `<tr data-problem="${p.id}" tabindex="0"><td style="width:60%">${p.safety ? '<span class="text-danger" style="font-weight:700">Safety</span> ' : ""}${esc(p.description)}
+              <div class="small muted">${shortDate(p.reported_at.slice(0, 10))} · ${esc(p.reported_by)}${p.reports > 1 ? " · " + p.reports + " reports" : ""}</div></td>
+              <td>${probStatus(p)}<div class="small muted">${probLine(p)}</div></td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">None reported.</p>'}` : ""}
         <h2 class="n2-sec">Mileage</h2>
         <div class="n2-facts">
           <div class="n2-fact"><b>${fmtNum(v.odometer)}</b><span>Odometer</span></div>
@@ -2104,6 +2126,8 @@
             <td>${fmtDate(h.service_date)}<div class="small muted">${esc(h.provider_name || "")}</div></td>
             <td>${esc(h.service_type)}</td><td>${fmtNum(h.odometer)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No services yet.</p>`}`);
       wireRows(main);
+      const rb = main.querySelector("[data-report]");
+      if (rb) rb.addEventListener("click", () => openReport(v.registration));
     }
 
     // One defib / extinguisher from the base's stock: its test dates, and "Log test"
@@ -2229,10 +2253,140 @@
       });
     }
 
+    /* ---------- Vehicle problems (16_vehicle_problems.sql) ---------- */
+    const probStatus = p => p.status === "Open" ? `<span class="${p.safety ? "text-danger" : "text-warn"}" style="font-weight:700">Open</span>`
+      : p.status === "In progress" ? `<span class="text-warn" style="font-weight:700">In progress</span>`
+      : p.status === "Fixed" ? '<span class="text-ok" style="font-weight:700">Fixed</span>' : '<span class="muted" style="font-weight:700">Not fixing</span>';
+    function probLine(p) {   // what happened to it, in one line
+      if (p.status === "Open") return p.vor ? "VOR until fixed or confirmed safe" : "Not picked up yet";
+      if (p.status === "In progress") return esc(p.owner_name || "") + (p.safe_at ? " · confirmed safe" : p.vor ? " · VOR" : "");
+      return `${shortDate(p.closed_at.slice(0, 10))} by ${esc(p.closed_by_name || "")}` + (p.outcome_note ? ` – ${esc(p.outcome_note)}` : "");
+    }
+    const probRow = (p, withBase) => `<tr data-problem="${p.id}" tabindex="0">
+        <td><span class="reg">${esc(p.registration)}</span>${withBase ? `<div class="small muted">${esc(p.base_name)}</div>` : ""}</td>
+        <td>${p.safety ? '<span class="text-danger" style="font-weight:700">Safety</span> ' : ""}${esc(p.description)}<div class="small muted">${probLine(p)}</div></td>
+        <td>${probStatus(p)}<div class="small muted">${p.days_open ? p.days_open + "d" : "today"}${p.reports > 1 ? " · " + p.reports + "×" : ""}</div></td></tr>`;
+
+    function renderProblems(q) {
+      setNav("problems");
+      const view = allowedView(q.get("view"));
+      const bases = new Set(c.vehicles.filter(v => inView(v, view)).map(v => v.base_id));
+      const all = c.problems.filter(p => bases.has(p.base_id));
+      const open = all.filter(p => p.status === "Open" || p.status === "In progress")
+        .sort((a, b) => (b.vor - a.vor) || a.reported_at.localeCompare(b.reported_at));
+      const closed = all.filter(p => !open.includes(p)).sort((a, b) => b.closed_at.localeCompare(a.closed_at));
+      const oneBase = view.startsWith("b:");
+      const table = arr => `<div class="ph-list"><table><thead><tr><th>Reg</th><th>Problem</th><th>Status</th></tr></thead><tbody>${arr.map(p => probRow(p, !oneBase)).join("")}</tbody></table></div>`;
+      const oldest = open.length ? Math.max(...open.map(p => p.days_open)) : 0;
+      main.innerHTML = wrap(backToHome(view) + `<h1 style="margin:0">Vehicle problems</h1><p class="ph-sub">${esc(viewName(view))}</p>
+        <div class="n2-facts">
+          <div class="n2-fact"><b class="${open.length ? "text-warn" : "text-ok"}">${open.length}</b><span>Open</span></div>
+          <div class="n2-fact"><b class="${open.some(p => p.vor) ? "text-danger" : "text-ok"}">${open.filter(p => p.vor).length}</b><span>Safety – VOR</span></div>
+          <div class="n2-fact"><b>${oldest}d</b><span>Oldest open</span></div>
+        </div>
+        <p style="margin:12px 0"><button class="btn btn--primary" type="button" data-report>Report a problem</button></p>
+        <h2 class="n2-sec">Open <span class="muted">(${open.length})</span></h2>${open.length ? table(open) : '<p class="muted">None.</p>'}
+        <details style="margin-top:16px"><summary class="n2-sec" style="cursor:pointer">Closed (${closed.length})</summary>${closed.length ? table(closed) : '<p class="muted">None.</p>'}</details>`);
+      main.querySelector("[data-report]").addEventListener("click", () => openReport(""));
+      wireRows(main);
+    }
+
+    // Report a problem: pick the van, see what's already reported on it, add "Same problem" or a new one
+    function openReport(reg) {
+      const p = NB.openPanel("Report a problem");
+      const draw = r => {
+        const v = r && c.vehicleByReg.get(r);
+        const open = v ? openProblems(v) : [];
+        p.el.innerHTML = `<div class="panel__body"><div class="lf">
+            <div class="field"><label for="rpReg">Vehicle</label>
+              <input class="input" id="rpReg" autocomplete="off" placeholder="Reg, e.g. AMB058" value="${esc(r || "")}" style="text-transform:uppercase"></div>
+            ${v ? `<p class="muted" style="margin:0">${esc(v.make)} ${esc(v.model)} · ${esc(v.base_name)}</p>` : ""}
+            ${open.length ? `<div><span class="label">Already reported</span>
+              <div class="ph-list"><table><tbody>${open.map(o => `<tr><td>${o.safety ? '<span class="text-danger" style="font-weight:700">Safety</span> ' : ""}${esc(o.description)}
+                <div class="small muted">${o.reports > 1 ? o.reports + " reports · " : ""}${probLine(o)}</div></td>
+                <td style="width:36%"><button class="btn btn--ghost" type="button" data-same="${o.id}">Same problem</button></td></tr>`).join("")}</tbody></table></div></div>` : ""}
+            <div class="field"><label for="rpText">${open.length ? "Something else?" : "What's wrong?"}</label>
+              <textarea class="input" id="rpText" rows="3" maxlength="500" placeholder="e.g. Brakes squeal when stopping"></textarea></div>
+            <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="rpSafety" style="margin-top:4px">
+              <span><strong>Safety</strong> – don't use the van <span class="muted">(VOR)</span></span></label>
+            <div class="errbox" data-err role="alert"></div></div></div>
+          <div class="panel__foot"><button class="btn btn--primary" type="button" data-send>Report</button><button class="btn btn--ghost" type="button" data-cancel>Cancel</button></div>`;
+        const regIn = p.el.querySelector("#rpReg"), err = p.el.querySelector("[data-err]");
+        regIn.addEventListener("change", () => { const x = regIn.value.trim().toUpperCase(); if (x !== (r || "")) draw(x); });
+        if (!r) regIn.focus(); else p.el.querySelector("#rpText").focus();
+        p.el.querySelector("[data-cancel]").addEventListener("click", p.close);
+        const done = async (rp, msg) => {
+          if (rp.error) { err.textContent = NB.friendlyError(rp.error); p.el.querySelectorAll("button").forEach(b => b.disabled = false); return; }
+          await reload(); p.close(); render(); toast(msg);
+        };
+        p.el.querySelectorAll("[data-same]").forEach(b => b.addEventListener("click", async () => {
+          b.disabled = true;
+          done(await NB.db.rpc("same_problem", { p_problem_id: +b.dataset.same, p_note: p.el.querySelector("#rpText").value, p_person: m.person.code }),
+            `<strong>${esc(v.registration)}</strong> – added to the report`);
+        }));
+        p.el.querySelector("[data-send]").addEventListener("click", async e => {
+          err.textContent = "";
+          const x = regIn.value.trim().toUpperCase(), t = p.el.querySelector("#rpText").value.trim();
+          if (!c.vehicleByReg.get(x)) { err.textContent = "Type the van's reg."; regIn.focus(); return; }
+          if (t.length < 3) { err.textContent = "Say what's wrong."; p.el.querySelector("#rpText").focus(); return; }
+          e.target.disabled = true;
+          const safety = p.el.querySelector("#rpSafety").checked;
+          done(await NB.db.rpc("report_problem", { p_registration: x, p_text: t, p_safety: safety, p_person: m.person.code }),
+            `<strong>${esc(x)}</strong> – reported${safety ? " · VOR" : ""}`);
+        });
+      };
+      draw(reg);
+    }
+
+    // One problem: what, who reported, what happened – and Take it / Fixed / Not fixing / Safe to use
+    function openProblemPanel(id) {
+      const pr = c.problems.find(x => x.id === id);
+      if (!pr) return;
+      const p = NB.openPanel(pr.registration);
+      const open = pr.status === "Open" || pr.status === "In progress";
+      const btn = (a, label, main) => `<button class="btn ${main ? "btn--primary" : "btn--ghost"}" type="button" data-act="${a}">${label}</button>`;
+      p.el.innerHTML = `<div class="panel__body">
+          <p style="margin-top:0;font-size:1.1rem">${pr.safety ? '<span class="text-danger" style="font-weight:700">Safety</span> ' : ""}${esc(pr.description)}</p>
+          <dl class="facts" style="font-size:var(--text-md);row-gap:var(--space-2)">
+            <dt>Status</dt><dd>${probStatus(pr)}${pr.vor ? ' <span class="text-danger" style="font-weight:700">· VOR</span>' : ""}</dd>
+            <dt>Reported</dt><dd>${NB.fmtDay(pr.reported_at.slice(0, 10))} · ${esc(pr.reported_by)}${pr.reports > 1 ? ` <span class="muted">· ${pr.reports} reports, last ${shortDate(pr.last_report_at.slice(0, 10))}</span>` : ""}</dd>
+            ${pr.owner_name ? `<dt>Dealt with by</dt><dd>${esc(pr.owner_name)}</dd>` : ""}
+            ${pr.safe_at ? `<dt>Safe to use</dt><dd>${esc(pr.safe_by_name || "")} · ${shortDate(pr.safe_at.slice(0, 10))}</dd>` : ""}
+            ${!open ? `<dt>${pr.status}</dt><dd>${shortDate(pr.closed_at.slice(0, 10))} · ${esc(pr.closed_by_name || "")}${pr.outcome_note ? `<div>${esc(pr.outcome_note)}</div>` : ""}</dd>` : ""}
+          </dl>
+          <div data-form></div>
+          <div class="errbox" data-err role="alert"></div>
+          <p style="margin-top:var(--space-4)"><a href="${link("van/" + pr.registration)}">Ambulance summary ›</a></p></div>
+        ${open && canAct() ? `<div class="panel__foot">${pr.status === "Open" ? btn("take", "Take it", true) : ""}${btn("fixed", "Fixed", pr.status !== "Open")}${btn("notfixing", "Not fixing")}${pr.vor ? btn("safe", "Safe to use") : ""}</div>` : ""}`;
+      const err = p.el.querySelector("[data-err]");
+      const send = async (action, note) => {
+        p.el.querySelectorAll("[data-act], [data-save]").forEach(b => b.disabled = true);
+        const r = await NB.db.rpc("update_problem", { p_problem_id: pr.id, p_action: action, p_note: note || "", p_person: m.person.code });
+        if (r.error) { err.textContent = NB.friendlyError(r.error); p.el.querySelectorAll("[data-act], [data-save]").forEach(b => b.disabled = false); return; }
+        await reload(); p.close(); render();
+        toast(`<strong>${esc(pr.registration)}</strong> – ${{ take: "taken", fixed: "fixed", notfixing: "not fixing", safe: "safe to use" }[action]}`);
+      };
+      p.el.querySelectorAll("[data-act]").forEach(b => b.addEventListener("click", () => {
+        const a = b.dataset.act;
+        if (a === "take") return send("take");
+        const box = p.el.querySelector("[data-form]");
+        const label = { fixed: "What was done <span class=\"muted\">(optional)</span>", notfixing: "Why not?", safe: "Why it's safe <span class=\"muted\">(optional)</span>" }[a];
+        box.innerHTML = `<div class="field" style="margin-top:var(--space-4)"><label for="prNote">${label}</label>
+          <textarea class="input" id="prNote" rows="2" maxlength="500"></textarea></div>
+          <button class="btn btn--primary" type="button" data-save>Save</button>`;
+        box.querySelector("#prNote").focus();
+        box.querySelector("[data-save]").addEventListener("click", () => {
+          const note = box.querySelector("#prNote").value.trim();
+          if (a === "notfixing" && note.length < 3) { err.textContent = "Give the reason."; return; }
+          send(a, note);
+        });
+      }));
+    }
+
     // Burger menu: where to go. (The ⋮ menu stays for settings, switch user and demos.)
     function openDrawer() {
       const view = defaultView(), list = c.vehicles.filter(v => inView(v, view));
-      const vor = list.filter(v => offRoad(v)).length, mine = canAct() ? myItems(list).length : 0;
+      const vor = list.filter(v => isVor(v)).length, mine = canAct() ? myItems(list).length : 0;
       const cur = parseHash().parts[0] || "";
       const n = (x, bad) => `<span class="drawer__n ${x ? (bad ? "drawer__n--bad" : "") : "drawer__n--ok"}">${x}</span>`;
       const item = (href, label, right, here) => `<a href="${href}"${here ? ' aria-current="page"' : ""}>${label}${right || ""}</a>`;
@@ -2243,6 +2397,8 @@
         item("#/", "Home", "", cur === "") +
         (canAct() ? item("#/mylist", "My list", n(mine, true), cur === "mylist") : "") +
         item("#/vor", "VOR", n(vor, true), cur === "vor") +
+        (c.hasProblems ? item("#/problems", "Vehicle problems", n(c.problems.filter(p => (p.status === "Open" || p.status === "In progress") && list.some(v => v.id === p.vehicle_id)).length, false), cur === "problems") +
+          `<a href="#" data-report>Report a problem</a>` : "") +
         (c.hasRegister ? item("#/atrisk", "At risk", n(atRisk(list).length, true), cur === "atrisk") : "") +
         `<div class="drawer__label">Checks</div>` +
         CHECKS.filter(ch => ch.live).map(ch => item(link("", { check: ch.key }), ch.label, n(phoneCount(list, ch.key, "overdue"), true))).join("") +
@@ -2256,6 +2412,7 @@
       d.querySelector(".drawer__close").addEventListener("click", close);
       d.querySelectorAll("a").forEach(a => a.addEventListener("click", e => {
         if (a.hasAttribute("data-find")) { e.preventDefault(); close(); openFind(); return; }
+        if (a.hasAttribute("data-report")) { e.preventDefault(); close(); openReport(""); return; }
         close();
       }));
       document.addEventListener("keydown", esc_);
@@ -2277,6 +2434,7 @@
         else if (parts[0] === "mylist") renderMyList(q);
         else if (parts[0] === "vor") renderVor(q);
         else if (parts[0] === "atrisk") renderAtRisk(q);
+        else if (parts[0] === "problems") renderProblems(q);
         else if (parts[0] === "log-mot" || parts[0] === "record") renderLogPage(q);
         else if (parts[0] === "record-service") renderRecordService(q);
         else if (parts[0] === "work") renderWork(q);
