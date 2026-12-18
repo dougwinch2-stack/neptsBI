@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>neptsBI</title>
   <meta name="dougs-wallboard" content="on">
-  <!-- ?v=43 makes browsers fetch a matching set of files after each update -->
-  <link rel="stylesheet" href="dougs.css?v=43">
-  <link rel="stylesheet" href="neptsbi.css?v=43">
-  <script src="dougs.js?v=43"></script>
+  <!-- ?v=44 makes browsers fetch a matching set of files after each update -->
+  <link rel="stylesheet" href="dougs.css?v=44">
+  <link rel="stylesheet" href="neptsbi.css?v=44">
+  <script src="dougs.js?v=44"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-  <script src="neptsbi.js?v=43"></script>
+  <script src="neptsbi.js?v=44"></script>
   <style>
     /* ===== New layout (trial) – kept here so the current app is untouched ===== */
     .burger { background: none; border: 0; color: inherit; padding: 6px; margin: 0 4px 0 -6px; cursor: pointer; display: inline-flex; border-radius: 8px; }
@@ -252,6 +252,7 @@
     const dailyNo = list => c.hasRegister ? list.flatMap(v => ["defib", "fire", "firstaid"].filter(k => v.daily[k] && !v.daily[k].ok).map(k => ({ v, item: k, d: v.daily[k] }))) : [];
 
     function renderPhoneHome(q) {
+      if (q.get("check") === "firstaid" && c.hasKits) return renderKits(q);   // first aid kits have their own page
       setNav("home");
       const view = allowedView(q.get("view"));
       const list = c.vehicles.filter(v => inView(v, view));
@@ -1978,6 +1979,38 @@
       wireRows(main);
     }
 
+    // First aid kits at a base (or area): out of date, running out soon, on the office shelf, and every kit
+    function renderKits(q) {
+      setNav("kits");
+      const view = allowedView(q.get("view"));
+      const list = c.vehicles.filter(v => inView(v, view));
+      const kits = regItems(list, "firstaid").slice().sort((a, b) => a.due_date.localeCompare(b.due_date));
+      const oneBase = view.startsWith("b:");
+      const out = kits.filter(k => k.status === "Overdue");
+      const soon = kits.filter(k => k.status !== "Overdue" && k.days_to_due <= 60);
+      const shelf = kits.filter(k => k.spare);
+      const st = k => k.status === "Overdue" ? '<span class="text-danger" style="font-weight:700">Out of date</span>'
+        : k.status === "Due soon" ? '<span class="text-warn" style="font-weight:700">Due soon</span>' : '<span class="text-ok">In date</span>';
+      const table = arr => `<div class="ph-list"><table><thead><tr><th>Kit</th><th>Expires</th><th>Status</th></tr></thead><tbody>${arr.map(k => `<tr data-item="${k.id}" tabindex="0">
+          <td><span class="reg reg--item">${esc(k.asset_no)}</span><div class="small muted">${[oneBase ? "" : c.baseById.get(k.base_id).name, k.spare ? "On shelf" : ""].filter(Boolean).join(" · ")}</div></td>
+          <td>${fmtDate(k.due_date)}<div class="small muted">${k.days_to_due < 0 ? -k.days_to_due + " days ago" : "in " + k.days_to_due + " days"}</div></td>
+          <td>${st(k)}</td></tr>`).join("")}</tbody></table></div>`;
+      const sec = (title, arr, empty) => `<h2 class="n2-sec">${title} <span class="muted">(${arr.length})</span></h2>` + (arr.length ? table(arr) : `<p class="muted">${empty}</p>`);
+      const shelfOk = shelf.filter(k => k.status === "OK").length;
+      main.innerHTML = wrap(backToHome(view) + `<h1 style="margin:0">First aid kits <span class="muted">(${kits.length})</span></h1>
+        <p class="ph-sub">${esc(viewName(view))} – each kit's expiry is its earliest item. Kits aren't linked to vans.</p>
+        <div class="n2-facts">
+          <div class="n2-fact"><b class="${out.length ? "text-danger" : "text-ok"}">${out.length}</b><span>Out of date</span></div>
+          <div class="n2-fact"><b class="${soon.length ? "text-warn" : "text-ok"}">${soon.length}</b><span>Next 60 days</span></div>
+          <div class="n2-fact"><b class="${shelfOk ? "text-ok" : "text-danger"}">${shelfOk}</b><span>Good on the shelf</span></div>
+        </div>` +
+        sec("Out of date – bring in", out, "None.") +
+        sec("Running out in the next 60 days", soon, "None.") +
+        sec("On the office shelf", shelf, "No spare kits recorded.") +
+        `<details style="margin-top:16px"><summary class="n2-sec" style="cursor:pointer">All kits (${kits.length})</summary>${table(kits)}</details>`);
+      wireRows(main);
+    }
+
     function renderVor(q) {
       setNav("vor");
       const view = allowedView(q.get("view"));
@@ -2212,6 +2245,7 @@
         (c.hasRegister ? item("#/atrisk", "Running at risk", n(atRisk(list).length, true), cur === "atrisk") : "") +
         `<div class="drawer__label">Checks</div>` +
         CHECKS.filter(ch => ch.live).map(ch => item(link("", { check: ch.key }), ch.label, n(phoneCount(list, ch.key, "overdue"), true))).join("") +
+        (c.hasKits ? item(link("", { check: "firstaid" }), "First aid kits – all", "", cur === "kits") : "") +
         `<hr>` + `<a href="#" data-find>Find a van</a>` +
         `<a href="app.html${location.hash}">Old layout</a>`;
       const btn = document.getElementById("burgerBtn");
