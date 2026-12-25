@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>neptsBI</title>
   <meta name="dougs-wallboard" content="on">
-  <!-- ?v=55 makes browsers fetch a matching set of files after each update -->
-  <link rel="stylesheet" href="dougs.css?v=55">
-  <link rel="stylesheet" href="neptsbi.css?v=55">
-  <script src="dougs.js?v=55"></script>
+  <!-- ?v=56 makes browsers fetch a matching set of files after each update -->
+  <link rel="stylesheet" href="dougs.css?v=56">
+  <link rel="stylesheet" href="neptsbi.css?v=56">
+  <script src="dougs.js?v=56"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-  <script src="neptsbi.js?v=55"></script>
-  <script src="neptsbi-areas.js?v=55"></script>
+  <script src="neptsbi.js?v=56"></script>
+  <script src="neptsbi-areas.js?v=56"></script>
   <style>
     /* ===== Layout (phone first; desktop look to come) ===== */
     .burger { background: none; border: 0; color: inherit; padding: 6px; margin: 0 4px 0 -6px; cursor: pointer; display: inline-flex; border-radius: 8px; }
@@ -72,6 +72,10 @@
     .od-sub { font-weight: 400; font-size: .85rem; }
     .od-table tbody tr { cursor: pointer; } .od-table td { vertical-align: top; }
     .od-key { font-size: .85rem; margin: 4px 0 12px; }
+    @media (min-width: 1000px) {                           /* ambulance summary: two columns on laptops */
+      .n2-wrap.vs-wide { max-width: 1200px; }
+      .vs-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+    }
     .n2-wrap.od .ph-list td:first-child { width: auto; }
     .n2-wrap.od .ph-list td.od-late { width: 6.5em; }
     .drawer__soon { font-size: .75rem; color: var(--text-muted); font-weight: 600; }
@@ -2204,6 +2208,7 @@
         <p class="muted" style="margin:2px 0 0">${esc(v.class_name)} · ${esc(v.make)} ${esc(v.model)}</p>
         <p class="muted" style="margin:2px 0 0">${esc(v.base_name)} · ${age} yr${age === 1 ? "" : "s"} old · ${esc(v.ownership)}${v.ownership === "Leased" ? " (" + esc(v.lessor) + ")" : ""}</p>
         ${banner}
+        <div class="vs-cols"><section>
         <h2 class="n2-sec">Checks</h2>
         <div class="ph-list n2-checks"><table><thead><tr><th>Check</th><th>Status</th><th>Next</th></tr></thead>
           <tbody>${CHECKS.filter(ch => ch.live).map(ch => `<tr ${isReg(ch.key) ? "data-daily" : "data-open"}="${esc(v.registration)}" data-check="${ch.key}" tabindex="0">
@@ -2214,6 +2219,10 @@
             .map(p => `<tr data-problem="${p.id}" tabindex="0"><td style="width:60%">${p.safety ? '<span class="text-danger" style="font-weight:700">Safety</span> ' : ""}${esc(p.description)}
               <div class="small muted">${shortDate(p.reported_at.slice(0, 10))} · ${esc(p.reported_by)}${p.reports > 1 ? " · " + p.reports + " reports" : ""}</div></td>
               <td>${probStatus(p)}<div class="small muted">${probLine(p)}</div></td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">None reported.</p>'}` : ""}
+        ${(() => { const od = overdueItems("b:" + v.base_id).filter(it => it.key.endsWith(":" + v.registration) || it.key.includes(":" + v.registration + ":") || (it.open && it.open.reg === v.registration));
+          return od.length ? `<h2 class="n2-sec">Overdue <span class="muted">(${od.length})</span></h2><div class="ph-list"><table><tbody>${od.map(it => `<tr data-vsod="${esc(it.key)}" tabindex="0">
+            <td>${esc(it.what)}<div class="small muted">${odLate(it)} late · ${esc(it.owner)}${it.level !== it.owner ? " → " + esc(it.level) : ""}</div></td><td>${odStatus(it)}</td></tr>`).join("")}</tbody></table></div>` : ""; })()}
+        </section><section>
         <h2 class="n2-sec">Mileage</h2>
         <div class="n2-facts">
           <div class="n2-fact"><b>${fmtNum(v.odometer)}</b><span>Odometer</span></div>
@@ -2230,8 +2239,11 @@
         <h2 class="n2-sec">Service history</h2>
         ${svc.length ? `<div class="ph-list"><table><thead><tr><th>Date</th><th>Type</th><th>Miles</th></tr></thead><tbody>${svc.slice(0, 6).map(h => `<tr>
             <td>${fmtDate(h.service_date)}<div class="small muted">${esc(h.provider_name || "")}</div></td>
-            <td>${esc(h.service_type)}</td><td>${fmtNum(h.odometer)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No services yet.</p>`}`);
+            <td>${esc(h.service_type)}</td><td>${fmtNum(h.odometer)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No services yet.</p>`}
+        </section></div>`);
+      main.firstElementChild && main.firstElementChild.classList.add("vs-wide");
       wireRows(main);
+      main.querySelectorAll("tr[data-vsod]").forEach(tr => tr.addEventListener("click", () => openOverduePanel(tr.dataset.vsod, "b:" + v.base_id)));
       const rb = main.querySelector("[data-report]");
       if (rb) rb.addEventListener("click", () => openReport(v.registration));
     }
