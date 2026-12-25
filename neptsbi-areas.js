@@ -605,8 +605,8 @@
         var f2 = ctx.fleet(view);
         html += '<div class="tiles">' + tile(String(f2.vans), "Vans", "info") + tile(String(f2.vor), "VOR", f2.vor ? "danger" : "ok", "#/vor") +
           tile(String(f2.overdue), "Checks overdue", f2.overdue ? "danger" : "ok", "#/mylist") + tile(String(f2.atRisk), "Running at risk", f2.atRisk ? "warn" : "ok", "#/atrisk") + "</div>";
-        html += table(["Base", "Vans", "VOR", "Overdue", "Due soon"], f2.byBase.map(function (b) {
-          return [esc(b.name), b.vans, cell(b.vor, b.vor ? "danger" : "ok"), cell(b.overdue, b.overdue ? "danger" : "ok"), b.soon];
+        html += table(["Base", "Vans", "VOR", "Pending", "Overdue"], f2.byBase.map(function (b) {
+          return [esc(b.name), b.vans, cell(b.vor, b.vor ? "danger" : "ok"), b.soon, cell(b.overdue, b.overdue ? "danger" : "ok")];
         }), "nba-wide") + '<p class="muted">Tap through to the phone lists for now; the full desktop fleet grid comes next.</p>';
         break;
       }
