@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>neptsBI</title>
   <meta name="dougs-wallboard" content="on">
-  <!-- ?v=53 makes browsers fetch a matching set of files after each update -->
-  <link rel="stylesheet" href="dougs.css?v=53">
-  <link rel="stylesheet" href="neptsbi.css?v=53">
-  <script src="dougs.js?v=53"></script>
+  <!-- ?v=54 makes browsers fetch a matching set of files after each update -->
+  <link rel="stylesheet" href="dougs.css?v=54">
+  <link rel="stylesheet" href="neptsbi.css?v=54">
+  <script src="dougs.js?v=54"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-  <script src="neptsbi.js?v=53"></script>
-  <script src="neptsbi-areas.js?v=53"></script>
+  <script src="neptsbi.js?v=54"></script>
+  <script src="neptsbi-areas.js?v=54"></script>
   <style>
     /* ===== Layout (phone first; desktop look to come) ===== */
     .burger { background: none; border: 0; color: inherit; padding: 6px; margin: 0 4px 0 -6px; cursor: pointer; display: inline-flex; border-radius: 8px; }
@@ -64,6 +64,16 @@
     .dk-n { min-width: 2.4em; padding: 2px 8px; font-size: 1rem; text-decoration: none; display: inline-block; }
     .dk-cols { display: grid; grid-template-columns: 1.25fr 1fr; gap: 20px; align-items: start; }
     .dk-more { font-size: .9rem; font-weight: 600; margin-left: 8px; }
+    .od-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; }
+    .od-chip { padding: 6px 12px; border-radius: 999px; background: var(--surface); color: var(--text); text-decoration: none; font-weight: 600; font-size: .92rem; }
+    .od-chip--on { outline: 2px solid var(--brand-text); }
+    .od-area select, .nba-view-sel { min-height: 40px; max-width: 100%; margin: 4px 0 12px; }
+    .od-late { text-align: right; white-space: nowrap; font-weight: 700; }
+    .od-sub { font-weight: 400; font-size: .85rem; }
+    .od-table tbody tr { cursor: pointer; } .od-table td { vertical-align: top; }
+    .od-key { font-size: .85rem; margin: 4px 0 12px; }
+    .n2-wrap.od .ph-list td:first-child { width: auto; }
+    .n2-wrap.od .ph-list td.od-late { width: 6.5em; }
     .drawer__soon { font-size: .75rem; color: var(--text-muted); font-weight: 600; }
     /* Lists in the new layout: whole words only, wider middle column */
     .n2-wrap .ph-list td { overflow-wrap: normal; word-break: normal; padding: 10px 10px; }
@@ -614,7 +624,8 @@
           ${c.hasRegister ? tile(risk.length, "At risk", risk.length ? "warn" : "ok", link("atrisk", { view: vq })) : ""}
           ${c.hasProblems ? tile(probs, "Open problems", probs ? "warn" : "ok", "#/problems") : ""}
           ${tile(totPend, "Pending", totPend ? "warn" : "ok", link("mylist", { view: vq }))}
-          ${tile(totOver, "Overdue", totOver ? "danger" : "ok", link("mylist", { view: vq }))}
+          ${(() => { const od = overdueItems(view), bad = od.filter(it => it.status !== "plan").length;
+            return tile(od.length, "Overdue – " + (bad ? bad + " without a plan" : "all planned"), bad ? "danger" : od.length ? "warn" : "ok", link("overdue", { view: vq })); })()}
         </div>
         <h2 class="n2-sec">${view.startsWith("b:") ? "Checks" : "Checks by " + (view === "all" ? "region" : "base")}</h2>${grid}
         <div class="dk-cols">
@@ -2026,7 +2037,10 @@
         `<a class="n2-vor" href="${link("vor", { view: vq })}"><span>VOR</span>
             <span class="ph-n ${vor ? "ph-n--bad" : "ph-n--ok"}">${vor}</span></a>` +
         (c.hasRegister ? `<a class="n2-vor" href="${link("atrisk", { view: vq })}"><span>At risk</span>
-            <span class="ph-n ${atRisk(list).length ? "ph-n--warn" : "ph-n--ok"}">${atRisk(list).length}</span></a>` : "");
+            <span class="ph-n ${atRisk(list).length ? "ph-n--warn" : "ph-n--ok"}">${atRisk(list).length}</span></a>` : "") +
+        (() => { const od = overdueItems(vq || defaultView()), bad = od.filter(it => it.status !== "plan").length;
+          return `<a class="n2-vor" href="${link("overdue", { view: vq })}"><span>Overdue <span class="muted od-sub">${bad ? bad + " without a plan" : "all have a plan"}</span></span>
+            <span class="ph-n ${bad ? "ph-n--bad" : od.length ? "ph-n--warn" : "ph-n--ok"}">${od.length}</span></a>`; })();
     }
 
     function backToHome(view) {
@@ -2475,6 +2489,183 @@
       }));
     }
 
+    /* ---------------- Overdue: everything late – each one needs a reason and a plan (17_overdue_plans.sql) ----------------
+       Status: No reason / Has a plan / Plan missed. Owner = whoever acts next. Escalation goes by status, not age:
+       no reason after overdue_reason_days working days → sponsor; plan missed → sponsor; missed overdue_misses_to_top times → top. */
+    const OWNER_SPONSOR = { "Base manager": "Regional Manager", "The person": "Base manager", "Training team": "Training Manager", "Fleet administrator": "Head of Delivery" };
+    const OD_TOP = "Head of Delivery";
+    const ruleV = (k, d) => c.rules[k] ? +c.rules[k].value : d;
+    const isoPlus = (iso, n) => { const d = NB.parseDate(iso); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+    function workDaysSince(iso) {
+      let n = 0; const d = NB.parseDate(iso), t = NB.parseDate(today());
+      if (!d) return 0;
+      while (d < t) { d.setDate(d.getDate() + 1); const w = d.getDay(); if (w !== 0 && w !== 6) n++; }
+      return n;
+    }
+    function overdueItems(view) {
+      const list = c.vehicles.filter(v => inView(v, view)), out = [], t = today();
+      CHECKS.filter(ch => ch.live).forEach(ch => {
+        if (isReg(ch.key)) regItems(list, ch.key).filter(i => regBucket(i, "overdue")).forEach(i => out.push({
+          key: ch.key + ":" + i.asset_no, area: "equipment", base_id: i.base_id, what: CHECK_NAME[ch.key] + " " + i.asset_no,
+          sub: ch.key === "firstaid" ? "Expired " + shortDate(i.due_date) : i.missed ? "Missed on check day" : "Test out of date",
+          due: i.due_date, owner: "Base manager", open: { item: i.id },
+          auto: i.booked && i.next_check_day && i.next_check_day >= t ? { reason_type: "Waiting on garage / supplier", next_step: "Check day " + shortDate(i.next_check_day), plan_date: i.next_check_day } : null }));
+        else list.filter(v => phoneBucket(v, ch.key, "overdue")).forEach(v => {
+          const s = S(v, ch.key), rq = reqOf(v, ch.key);
+          const due = ch.key === "service" ? s.effective_due_date : ch.key === "mot" ? v.due_date : s.due_date;
+          const booked = ch.key === "mot" ? v.booked : s.booked, bdate = ch.key === "mot" ? v.booking_date : s.booking_date;
+          let auto = null;
+          if (!s.awaiting_result && booked && bdate) auto = { reason_type: "Waiting on garage / supplier", next_step: "Booked " + shortDate(bdate), plan_date: bdate };
+          else if (!s.awaiting_result && rq) auto = { reason_type: "Waiting on garage / supplier", next_step: "Requested – chase the garage", plan_date: isoPlus(rq.requested_on, ruleV("booking_chase_days", 3)) };
+          out.push({ key: ch.key + ":" + v.registration, area: "fleet", base_id: v.base_id, what: CHECK_NAME[ch.key] + " – " + v.registration,
+            sub: ch.key === "mot" && motVor(v) ? motVor(v).why : shortWhy(v, ch.key), due, owner: "Base manager", safety: ch.key === "mot",
+            open: { reg: v.registration, check: ch.key }, auto });
+        });
+      });
+      dailyNo(list).forEach(x => out.push({ key: "daily:" + x.v.registration + ":" + x.item, area: "equipment", base_id: x.v.base_id,
+        what: NO_TEXT[x.item] + " – " + x.v.registration, sub: x.d.note || "Daily check said no", due: x.d.check_date, owner: "Base manager", safety: true,
+        open: { daily: x.v.registration, check: x.item } }));
+      if (c.hasProblems) c.problems.filter(p => (p.status === "Open" || p.status === "In progress") && list.some(v => v.id === p.vehicle_id)).forEach(p => {
+        const limit = p.safety ? 1 : 7, due = isoPlus(p.reported_at.slice(0, 10), limit);   // to move into the rules table
+        if (due >= t) return;
+        const v = list.find(x => x.id === p.vehicle_id);
+        out.push({ key: "problem:" + p.id, area: "problems", base_id: v.base_id, what: (p.safety ? "Safety problem – " : "Problem – ") + p.registration,
+          sub: p.description, due, owner: "Base manager", safety: !!p.safety, open: { problem: p.id } });
+      });
+      NBA.overdueDemo(c, view).forEach(d => out.push(Object.assign({ due: isoPlus(t, -d.late), demo: true }, d)));
+      const order = { none: 0, missed: 1, plan: 2 };
+      return out.map(it => {
+        const plans = c.plans.filter(p => p.item_key === it.key);
+        const cur = plans[0] || it.auto || it.plan || null;
+        const misses = plans.length ? plans.filter(p => p.plan_date < t).length : (it.plan && it.plan.misses) || 0;
+        const status = !cur ? "none" : cur.plan_date < t ? "missed" : "plan";
+        const late = it.due ? Math.max(0, NB.daysBetween(it.due, t)) : 0;
+        const level = misses >= ruleV("overdue_misses_to_top", 2) ? OD_TOP
+          : status === "missed" || (status === "none" && workDaysSince(it.due) > ruleV("overdue_reason_days", 1)) ? (OWNER_SPONSOR[it.owner] || OD_TOP) : it.owner;
+        return Object.assign(it, { plans, cur, misses, status, late, level });
+      }).sort((a, b) => order[a.status] - order[b.status] || (b.safety || b.offRoad ? 1 : 0) - (a.safety || a.offRoad ? 1 : 0) || b.late - a.late);
+    }
+    // Items that are mine to act on, or have been escalated to me
+    function odForMe(it) {
+      const k = m.role.key;
+      if (k === "base") return it.base_id === m.scope.baseId;
+      if (k === "region") return it.level === "Regional Manager";
+      if (k === "training") return it.owner === "Training team" || it.level === "Training Manager";
+      if (k === "delivery" || k === "ceo") return it.level === OD_TOP;
+      if (k === "admin") return it.area === "fleet" || it.area === "equipment";
+      return false;
+    }
+    const OD_AREAS = ["fleet", "equipment", "problems", "training", "ipc", "basechecks", "governance"];
+    const odStatus = it => it.status === "none" ? `<span class="badge badge--danger">No reason</span>`
+      : it.status === "missed" ? `<span class="badge badge--danger">Plan missed${it.misses > 1 ? " ×" + it.misses : ""}</span>`
+      : `<span class="badge badge--warn">Plan ${shortDate(it.cur.plan_date)}</span>`;
+    const odLate = it => it.late === 0 ? "Today" : it.late + (it.late === 1 ? " day" : " days");
+
+    function renderOverdue(q) {
+      setNav("");
+      const view = allowedView(q.get("view")), vq = view === defaultView() ? "" : view;
+      const all = overdueItems(view);
+      const st = ["none", "missed", "plan", "me"].includes(q.get("status")) ? q.get("status") : "";
+      const ar = OD_AREAS.includes(q.get("area")) ? q.get("area") : "";
+      const items = all.filter(it => (!ar || it.area === ar) && (!st || (st === "me" ? odForMe(it) : it.status === st)));
+      const cnt = s => all.filter(it => !ar || it.area === ar).filter(it => s === "me" ? odForMe(it) : it.status === s).length;
+      const chip = (s, label, tone) => { const n = s ? cnt(s) : all.filter(it => !ar || it.area === ar).length;
+        return `<a class="od-chip${st === s ? " od-chip--on" : ""}" href="${link("overdue", { view: vq, area: ar, status: s })}">${label} <b class="${n && tone ? "text-" + tone : ""}">${n}</b></a>`; };
+      const canChoose = m.scope.level !== "base";
+      const areasHere = OD_AREAS.filter(a => all.some(it => it.area === a));
+      const wide = WIDE.matches, oneBase = view.startsWith("b:");
+      const baseName = it => it.base_id ? c.baseById.get(it.base_id).name : "Company";
+      let html = `<div class="${wide ? "dk-home" : "n2-wrap"} od">
+        ${backToHome(view)}
+        <div class="dk-head"><div><h1 style="margin:0">Overdue <span class="muted">(${all.length})</span></h1>
+          <p class="ph-sub">Nothing overdue without a reason and a plan</p></div>
+          ${canChoose ? `<select id="odView" class="nba-view-sel" aria-label="Showing">${viewOptions(view, false)}</select>` : ""}</div>
+        <div class="od-chips">${chip("", "All")}${chip("none", "No reason", "danger")}${chip("missed", "Plan missed", "danger")}${chip("plan", "Has a plan", "warn")}${chip("me", "For you", "danger")}</div>
+        <label class="od-area"><span class="muted">Area </span><select id="odArea"><option value="">All areas</option>${areasHere.map(a => `<option value="${a}"${a === ar ? " selected" : ""}>${esc(NBA.areaTitle(a))}</option>`).join("")}</select></label>`;
+      if (wide && !oneBase) {
+        const rows = (view === "all" ? c.bases : c.bases.filter(b => inView({ base_id: b.id, region_id: b.region_id }, view))).map(b => ({ id: b.id, name: b.name }));
+        if (all.some(it => !it.base_id)) rows.push({ id: null, name: "Company" });
+        html += `<div class="table-wrap dk-grid"><table class="table"><thead><tr><th>Base</th>${areasHere.map(a => `<th>${esc(NBA.areaTitle(a))}</th>`).join("")}<th>Total</th></tr></thead><tbody>
+          ${rows.map(r => { const mine = all.filter(it => it.base_id === r.id);
+            return `<tr><th scope="row">${r.id ? `<a href="${link("overdue", { view: "b:" + r.id })}">${esc(r.name)}</a>` : esc(r.name)}</th>${areasHere.map(a => {
+              const x = mine.filter(it => it.area === a), bad = x.filter(it => it.status !== "plan").length;
+              return `<td>${x.length ? `<a class="ph-n dk-n ${bad ? "ph-n--bad" : "ph-n--warn"}" href="${link("overdue", { view: r.id ? "b:" + r.id : vq, area: a })}" title="${bad} with no reason or a missed plan">${x.length}</a>` : `<span class="ph-n dk-n ph-n--ok">0</span>`}</td>`; }).join("")}
+              <td><b>${mine.length}</b></td></tr>`; }).join("")}</tbody></table></div>
+          <p class="muted od-key">Red: something in it has no reason or a missed plan. Amber: all have a plan.</p>`;
+      }
+      if (!items.length) html += `<div class="empty">${all.length ? "None with this filter." : "Nothing overdue."}</div>`;
+      else if (wide) html += `<div class="table-wrap"><table class="table od-table"><thead><tr><th>Item</th><th>Base</th><th>Late</th><th>Next to act</th><th>Status</th><th>Escalated to</th></tr></thead><tbody>
+        ${items.map(it => `<tr data-od="${esc(it.key)}" tabindex="0"><td><b>${esc(it.what)}</b>${it.offRoad ? ' <span class="badge badge--danger">Person off road</span>' : ""}<div class="small muted">${esc(NBA.areaTitle(it.area))} · ${esc(it.sub || "")}</div></td>
+          <td>${esc(baseName(it))}</td><td>${odLate(it)}</td><td>${esc(it.owner)}</td><td>${odStatus(it)}</td>
+          <td>${it.level !== it.owner ? `<span class="text-danger" style="font-weight:700">${esc(it.level)}</span>` : '<span class="muted">–</span>'}</td></tr>`).join("")}</tbody></table></div>`;
+      else html += ["none", "missed", "plan"].map(s => {
+        const part = items.filter(it => it.status === s);
+        if (!part.length) return "";
+        return `<h2 class="n2-sec">${{ none: "No reason", missed: "Plan missed", plan: "Has a plan" }[s]} <span class="muted">(${part.length})</span></h2>
+          <div class="ph-list"><table><tbody>${part.map(it => `<tr data-od="${esc(it.key)}" tabindex="0">
+            <td><b>${esc(it.what)}</b>${it.offRoad ? ' <span class="text-danger" style="font-weight:700">· off road</span>' : ""}<div class="small muted">${oneBase ? "" : esc(baseName(it)) + " · "}${esc(it.owner)}${it.level !== it.owner ? ` → <span class="text-danger">${esc(it.level)}</span>` : ""}</div></td>
+            <td class="od-late">${odLate(it)}<div class="small">${s === "plan" ? shortDate(it.cur.plan_date) : ""}</div></td></tr>`).join("")}</tbody></table></div>`;
+      }).join("");
+      html += `<p class="muted nba-note">Fleet, equipment and problems are live demo records. Training, cleaning audits, base checks and actions are made-up demo items.</p></div>`;
+      main.innerHTML = html;
+      main.querySelectorAll("tr[data-od]").forEach(tr => {
+        const go = () => openOverduePanel(tr.dataset.od, view);
+        tr.addEventListener("click", go);
+        tr.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+      });
+      const vs = document.getElementById("odView");
+      if (vs) vs.addEventListener("change", () => { location.hash = link("overdue", { view: vs.value === defaultView() ? "" : vs.value, area: ar, status: st }); });
+      document.getElementById("odArea").addEventListener("change", e => { location.hash = link("overdue", { view: vq, area: e.target.value, status: st }); });
+    }
+
+    function openOverduePanel(key, view) {
+      const it = overdueItems(view).find(x => x.key === key);
+      if (!it) return;
+      const p = NB.openPanel(it.what);
+      const maxd = ruleV("overdue_plan_days", 7);
+      const canPlan = c.hasPlans && m.role.key !== "ceo";
+      const hist = it.plans.map(x => `<li><b>${esc(x.next_step)}</b> by ${shortDate(x.plan_date)}${x.plan_date < today() ? ' <span class="text-danger">· missed</span>' : ""}
+          <div class="small muted">${esc(x.reason_type)}${x.reason ? " – " + esc(x.reason) : ""} · ${esc(x.recorded_by_name || "")} ${shortDate(x.recorded_at.slice(0, 10))}</div></li>`).join("");
+      const act = it.open ? (it.open.reg ? `<button class="btn" type="button" data-go>Open the ${esc(CHECK_NAME[it.open.check] || "check")}</button>`
+        : `<button class="btn" type="button" data-go>Open it</button>`) : it.href ? `<a class="btn" href="${it.href}">Open the area</a>` : "";
+      p.el.innerHTML = `<div class="panel__body">
+          <p style="margin-top:0">${esc(it.sub || "")}</p>
+          ${it.offRoad ? `<div class="n2-banner n2-banner--bad">Person off road<span>Critical training out of date – not to be rostered for patient work until it's done.</span></div>` : ""}
+          <dl class="facts" style="font-size:var(--text-md);row-gap:var(--space-2)">
+            <dt>Status</dt><dd>${odStatus(it)}</dd>
+            <dt>Overdue</dt><dd>${odLate(it)}${it.due ? ` <span class="muted">· since ${shortDate(it.due)}</span>` : ""}</dd>
+            <dt>Next to act</dt><dd>${esc(it.owner)}</dd>
+            ${it.level !== it.owner ? `<dt>Escalated to</dt><dd class="text-danger" style="font-weight:700">${esc(it.level)}</dd>` : ""}
+            ${it.cur ? `<dt>Plan</dt><dd>${esc(it.cur.next_step)} by ${shortDate(it.cur.plan_date)}<div class="small muted">${esc(it.cur.reason_type || "")}${it.cur.reason ? " – " + esc(it.cur.reason) : ""}${it.auto && !it.plans.length ? " · from the booking" : it.demo && !it.plans.length ? " · demo" : ""}</div></dd>` : ""}
+          </dl>
+          ${hist ? `<h3 class="n2-sec">History</h3><ul class="item-list">${hist}</ul>` : ""}
+          <p>${act}</p>
+          <div data-form>${canPlan ? `<h3 class="n2-sec">${it.cur ? "New plan" : "Add the reason and plan"}</h3>
+            <div class="field"><label for="odType">Reason</label><select class="input" id="odType">${NBA.reasonTypes.map(r => `<option>${esc(r)}</option>`).join("")}</select></div>
+            <div class="field"><label for="odReason">More detail <span class="muted">(needed for Other)</span></label><input class="input" id="odReason" maxlength="300"></div>
+            <div class="field"><label for="odStep">Next step</label><input class="input" id="odStep" maxlength="300" placeholder="e.g. Booked into Monday's course"></div>
+            <div class="field"><label for="odDate">By</label><input class="input" type="date" id="odDate" min="${today()}" max="${NB.isoToday(maxd)}" value="${NB.isoToday(2)}"></div>
+            <button class="btn btn--primary" type="button" data-save>Save plan</button>`
+            : !c.hasPlans ? `<p class="muted">Plans can be saved once sql/17_overdue_plans.sql has been run.</p>` : `<p class="muted">Whoever acts next adds the reason and plan.</p>`}</div>
+          <div class="errbox" data-err role="alert"></div></div>`;
+      const go = p.el.querySelector("[data-go]");
+      if (go) go.addEventListener("click", () => { p.close(); const o = it.open;
+        if (o.problem) openProblemPanel(o.problem); else if (o.item) openItemPanel(o.item); else if (o.daily) openDailyPanel(o.daily, o.check); else openVanPanel(o.reg, o.check); });
+      const save = p.el.querySelector("[data-save]"), err = p.el.querySelector("[data-err]");
+      if (save) save.addEventListener("click", async () => {
+        const type = p.el.querySelector("#odType").value, reason = p.el.querySelector("#odReason").value.trim(),
+              step = p.el.querySelector("#odStep").value.trim(), date = p.el.querySelector("#odDate").value;
+        if (step.length < 3) { err.textContent = "Say what happens next."; return; }
+        if (type === "Other" && reason.length < 3) { err.textContent = "Give the reason."; return; }
+        if (!date) { err.textContent = "Pick a date."; return; }
+        save.disabled = true;
+        const r = await NB.db.rpc("add_overdue_plan", { p_item: it.key, p_base: it.base_id, p_type: type, p_reason: reason, p_step: step, p_date: date, p_person: m.person.code });
+        if (r.error) { err.textContent = NB.friendlyError(r.error); save.disabled = false; return; }
+        await reload(); p.close(); render();
+        toast(`<strong>${esc(it.what)}</strong> – plan saved for ${shortDate(date)}`);
+      });
+    }
+
     // Burger menu: where to go. (The ⋮ menu stays for settings, switch user and demos.)
     function openDrawer() {
       const view = defaultView(), list = c.vehicles.filter(v => inView(v, view));
@@ -2488,6 +2679,7 @@
           <button class="drawer__close" type="button" aria-label="Close menu">×</button></div>` +
         item("#/", "Home", "", cur === "") +
         (canAct() ? item("#/mylist", "My list", n(mine, true), cur === "mylist") : "") +
+        item("#/overdue", "Overdue", n(overdueItems(view).filter(it => it.status !== "plan").length, true), cur === "overdue") +
         item("#/vor", "VOR", n(vor, true), cur === "vor") +
         (c.hasProblems ? item("#/problems", "Vehicle problems", n(c.problems.filter(p => (p.status === "Open" || p.status === "In progress") && list.some(v => v.id === p.vehicle_id)).length, false), cur === "problems") +
           `<a href="#" data-report>Report a problem</a>` : "") +
@@ -2561,6 +2753,7 @@
         else if (parts[0] === "vor") renderVor(q);
         else if (parts[0] === "atrisk") renderAtRisk(q);
         else if (parts[0] === "problems") renderProblems(q);
+        else if (parts[0] === "overdue") renderOverdue(q);
         else if (parts[0] === "area" && parts[1]) NBA.renderArea(main, parts[1], q, areaCtx());
         else if (parts[0] === "desk") NBA.renderDesk(main, parts[1] || "", q, areaCtx());
         else if (parts[0] === "log-mot" || parts[0] === "record") renderLogPage(q);

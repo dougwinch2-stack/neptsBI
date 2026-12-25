@@ -191,9 +191,11 @@
       // First aid kits (15_first_aid_kits.sql) – optional
       db.from("kit_register").select("*"),
       // Vehicle problems reported by crews (16_vehicle_problems.sql) – optional
-      db.from("problem_list").select("*")
+      db.from("problem_list").select("*"),
+      // Reasons and plans for overdue items (17_overdue_plans.sql) – optional
+      db.from("overdue_plan_list").select("*").order("recorded_at", { ascending: false })
     ]);
-    for (var i = 0; i < results.length - 7; i++) if (results[i].error) throw results[i].error;
+    for (var i = 0; i < results.length - 8; i++) if (results[i].error) throw results[i].error;
 
     var c = {
       regions: results[0].data, bases: results[1].data, roles: results[2].data,
@@ -243,6 +245,8 @@
     c.vehicles.forEach(function (v) { v.daily = dy.get(v.id) || {}; });
     c.hasKits = !results[18].error;
     c.kits = c.hasKits ? results[18].data : [];
+    c.hasPlans = !results[20].error;
+    c.plans = c.hasPlans ? results[20].data : [];
     c.hasProblems = !results[19].error;
     c.problems = c.hasProblems ? results[19].data : [];
     var pm = new Map();

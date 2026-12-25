@@ -618,6 +618,60 @@
     wireView(main, ctx); drawCharts(main);
   }
 
+
+  /* ---------------- overdue items for the demo areas (training, cleaning audits, base checks, actions) ----------------
+     Item-level demo records to go with the made-up figures. Same every week; they move to Supabase with each area.
+     owner = whoever acts next. plan = a demo starting plan (some kept, some missed) – a saved plan replaces it. */
+  var CRITICAL = { "Basic life support": 1, "Manual handling": 1, "Driving licence check": 1, "DBS check": 1 };
+  var REASON_TYPES = ["Operational pressure", "Not enough staff", "Waiting on garage / supplier", "Waiting on another team",
+    "Vehicle not available", "Person not available", "Other"];
+  function isoAdd(days) { var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); }
+  function overdueDemo(c, view) {
+    var out = [], wk = Math.floor(Date.now() / (7 * 864e5));
+    var vans = {}; c.vehicles.forEach(function (v) { vans[v.base_id] = (vans[v.base_id] || 0) + 1; });
+    function plan(r, late) {
+      var x = r();
+      if (x < 0.38) return { reason_type: REASON_TYPES[Math.floor(r() * 3)], next_step: "Booked in", plan_date: isoAdd(1 + Math.floor(r() * 5)), misses: 0, demo: true };
+      if (x < 0.52 && late > 3) return { reason_type: REASON_TYPES[Math.floor(r() * 2)], next_step: "Rearranged", plan_date: isoAdd(-1 - Math.floor(r() * 2)), misses: 1, demo: true };
+      if (x < 0.58 && late > 8) return { reason_type: "Operational pressure", next_step: "Rearranged again", plan_date: isoAdd(-1), misses: 2, demo: true };
+      return null;
+    }
+    basesIn(c, view).forEach(function (b) {
+      var r = rng(b.id * 977 + wk), staff = Math.round((vans[b.id] || 20) * 2.08), n;
+      // Training: whoever acts next – training team books, base manager releases, the person does online modules
+      var courses = COURSES.map(function (x) { return x[0]; }).concat(["Driving licence check", "DBS check"]);
+      n = Math.max(1, Math.round(staff * 0.035));
+      for (var i = 0; i < n; i++) {
+        var course = courses[Math.floor(r() * courses.length)], late = 1 + Math.floor(r() * 20), who = "Driver " + String(b.id * 100 + Math.floor(r() * 90) + 1).padStart(3, "0");
+        var online = /governance|Prevent|Equality|Dementia|Autism|Health & safety|Information/.test(course), x = r();
+        var owner = online ? "The person" : x < 0.5 ? "Training team" : "Base manager";
+        var step = online ? "Online module" : owner === "Training team" ? "Book a course place" : "Release from the rota for the course";
+        out.push({ key: "training:" + who + ":" + course, area: "training", base_id: b.id, what: course + " – " + who, sub: step,
+          late: late, owner: owner, offRoad: !!CRITICAL[course], plan: plan(r, late), href: "#/area/training" });
+      }
+      // Cleaning & IPC: 2 van spot checks a week, weekly uniform & hand hygiene checks, monthly audits
+      var missedSpot = Math.floor(r() * 2.2);
+      if (missedSpot) out.push({ key: "ipc:spot:" + b.id + ":" + wk, area: "ipc", base_id: b.id, what: "Van spot checks – " + missedSpot + " of 2 missed last week",
+        sub: "Policy: 2 vans a week", late: 1 + Math.floor(r() * 4), owner: "Base manager", plan: plan(r, 3), href: "#/area/ipc" });
+      var unifReq = staff >= 40 ? 5 : 2, unifMiss = Math.floor(r() * (unifReq + 1));
+      if (unifMiss) out.push({ key: "ipc:uniform:" + b.id + ":" + wk, area: "ipc", base_id: b.id, what: "Uniform & hand hygiene – " + unifMiss + " of " + unifReq + " staff checks missed",
+        sub: "Last week", late: 1 + Math.floor(r() * 4), owner: "Base manager", plan: plan(r, 3), href: "#/area/ipc" });
+      if (r() < 0.35) out.push({ key: "ipc:housekeeping:" + b.id + ":" + wk, area: "ipc", base_id: b.id, what: "Monthly housekeeping audit", sub: "Not done last month",
+        late: 2 + Math.floor(r() * 10), owner: "Base manager", plan: plan(r, 6), href: "#/area/ipc" });
+      // Base safety checks
+      ["Fire drill", "Oxygen store check", "Clinical waste collection", "CCTV check"].forEach(function (t) {
+        if (r() < 0.22) out.push({ key: "base:" + t + ":" + b.id + ":" + wk, area: "basechecks", base_id: b.id, what: t, sub: "Base check",
+          late: 1 + Math.floor(r() * 12), owner: "Base manager", plan: plan(r, 6), href: "#/area/basechecks" });
+      });
+    });
+    // Action plan items are company-wide: only on the whole-company view
+    if (view === "all") actions().filter(function (x) { return x.status !== "Done" && x.days < 0; }).forEach(function (x, i) {
+      var r = rng(5000 + i + wk);
+      out.push({ key: "action:" + x.action, area: "governance", base_id: null, what: x.action, sub: "Action plan", late: -x.days, owner: x.owner, plan: plan(r, -x.days), href: "#/desk/governance" });
+    });
+    return out;
+  }
+
   /* ---------------- menu ---------------- */
   function drawerHtml(cur, item) {
     var live = { fleet: 1, equipment: 1, problems: 1, admin: 1, mileage: 1 };
@@ -631,5 +685,6 @@
       item("#/area/ipc", "Cleaning & IPC", "", cur === "area/ipc");
   }
 
-  window.NBA = { areas: AREAS, renderArea: renderArea, renderDesk: renderDesk, drawerHtml: drawerHtml, disposeCharts: disposeCharts };
+  window.NBA = { areas: AREAS, renderArea: renderArea, renderDesk: renderDesk, drawerHtml: drawerHtml, disposeCharts: disposeCharts,
+    overdueDemo: overdueDemo, reasonTypes: REASON_TYPES, areaTitle: function (k) { return BY_KEY[k] ? BY_KEY[k].title : k; } };
 })();
