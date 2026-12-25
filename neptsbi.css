@@ -564,3 +564,36 @@ a.kpi:hover { border-color: var(--border-strong); }
 .demo-pick__now { font-weight: 400; font-size: var(--text-sm); color: var(--text-muted); }
 .demo-pick__desc { font-size: var(--text-sm); color: var(--text-muted); line-height: 1.4; }
 @media (hover: none) { .demo-pick:hover { border-color: var(--border); } }
+
+/* ===== Areas (neptsbi-areas.js): phone #/area/<key>, desktop #/desk/<key> ===== */
+.nba-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.nba-head .page-title { margin: 0; }
+.nba-lead { font-size: 1.02rem; margin: var(--space-2) 0; }
+.nba-note { font-size: var(--text-sm); margin-top: var(--space-2); }
+.nba-view select { max-width: 100%; min-height: 40px; margin: var(--space-2) 0; }
+.nba-needs { margin: var(--space-3) 0; }
+.nba-needs summary { cursor: pointer; color: var(--brand-text); font-weight: 600; min-height: 36px; }
+.nba-t--ok { color: var(--ok-text); font-weight: 700; }
+.nba-t--warn { color: var(--warn-text); font-weight: 700; }
+.nba-t--danger { color: var(--danger-text); font-weight: 700; }
+.nba-t--info { color: var(--brand-text); font-weight: 700; }
+.nba-legend { font-size: var(--text-sm); margin: var(--space-1) 0 0; }
+.nba-deskhead { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; }
+.nba-deskhead .page-title { margin: 0; }
+.nba-cards { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); }
+.nba-card { display: block; background: var(--surface); color: var(--text); text-decoration: none; border-radius: 14px; padding: var(--space-3) var(--space-4); }
+.nba-card:hover { outline: 2px solid var(--border-strong); }
+.nba-card__top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.nba-card__big { font-size: 1.9rem; font-weight: 800; margin: var(--space-2) 0 2px; line-height: 1.1; }
+.nba-grid { display: grid; gap: var(--space-3); grid-template-columns: 1fr; margin: var(--space-3) 0; }
+@media (min-width: 900px) { .nba-grid { grid-template-columns: 1fr 1fr; } }
+.nba-chart { min-width: 0; }
+.nba-chartbox { width: 100%; min-height: 160px; }
+@media (min-width: 900px) { .nba-chartbox { height: 300px; } }
+.nba-desk .tiles { grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); }
+/* Month tables: never push the page sideways – the table scrolls inside its own box on small screens */
+.nba .table-wrap { overflow-x: auto; max-width: 100%; }
+.nba-wide td, .nba-wide th { white-space: nowrap; }
+.nba-wide td:first-child { white-space: normal; min-width: 10em; }
+.nba-rule { font-size: var(--text-sm); font-weight: 400; }
+.nba-view__label { color: var(--text-muted); margin-right: var(--space-1); }

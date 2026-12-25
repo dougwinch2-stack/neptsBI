@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>neptsBI</title>
   <meta name="dougs-wallboard" content="on">
-  <!-- ?v=49 makes browsers fetch a matching set of files after each update -->
-  <link rel="stylesheet" href="dougs.css?v=49">
-  <link rel="stylesheet" href="neptsbi.css?v=49">
-  <script src="dougs.js?v=49"></script>
+  <!-- ?v=50 makes browsers fetch a matching set of files after each update -->
+  <link rel="stylesheet" href="dougs.css?v=50">
+  <link rel="stylesheet" href="neptsbi.css?v=50">
+  <script src="dougs.js?v=50"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-  <script src="neptsbi.js?v=49"></script>
+  <script src="neptsbi.js?v=50"></script>
+  <script src="neptsbi-areas.js?v=50"></script>
   <style>
     /* ===== Layout (phone first; desktop look to come) ===== */
     .burger { background: none; border: 0; color: inherit; padding: 6px; margin: 0 4px 0 -6px; cursor: pointer; display: inline-flex; border-radius: 8px; }
@@ -46,7 +47,9 @@
     .n2-fact b { display: block; font-size: 1.15rem; } .n2-fact span { font-size: .8rem; color: var(--text-muted); }
     @media (max-width: 380px) { .n2-facts { grid-template-columns: 1fr 1fr; } }
     .app-header__nav { display: none !important; }       /* the burger menu replaces the top tabs */
-    #main { max-width: 600px; }                            /* phone layout on every screen for now */
+    #main { max-width: 600px; }                            /* phone layout for the workflow screens */
+    body.is-desk #main { max-width: 1280px; }              /* desktop detail pages (#/desk) */
+    .drawer__soon { font-size: .75rem; color: var(--text-muted); font-weight: 600; }
     /* Lists in the new layout: whole words only, wider middle column */
     .n2-wrap .ph-list td { overflow-wrap: normal; word-break: normal; padding: 10px 10px; }
     .n2-wrap .ph-list th:first-child, .n2-wrap .ph-list td:first-child { width: 27%; }
@@ -2387,7 +2390,7 @@
     function openDrawer() {
       const view = defaultView(), list = c.vehicles.filter(v => inView(v, view));
       const vor = list.filter(v => isVor(v)).length, mine = canAct() ? myItems(list).length : 0;
-      const cur = parseHash().parts[0] || "";
+      const hp = parseHash().parts, cur = hp[0] === "area" ? "area/" + (hp[1] || "") : (hp[0] || "");
       const n = (x, bad) => `<span class="drawer__n ${x ? (bad ? "drawer__n--bad" : "") : "drawer__n--ok"}">${x}</span>`;
       const item = (href, label, right, here) => `<a href="${href}"${here ? ' aria-current="page"' : ""}>${label}${right || ""}</a>`;
       const back = document.createElement("div"); back.className = "drawer-back";
@@ -2403,6 +2406,7 @@
         `<div class="drawer__label">Checks</div>` +
         CHECKS.filter(ch => ch.live).map(ch => item(link("", { check: ch.key }), ch.label, n(phoneCount(list, ch.key, "overdue"), true))).join("") +
         (c.hasKits ? item(link("", { check: "firstaid" }), "First aid kits – all", "", cur === "kits") : "") +
+        NBA.drawerHtml(cur, item) +
         `<hr>` + `<a href="#" data-find>Find a van</a>`;
       const btn = document.getElementById("burgerBtn");
       const close = () => { back.remove(); d.remove(); btn.setAttribute("aria-expanded", "false"); document.removeEventListener("keydown", esc_); btn.focus(); };
@@ -2420,6 +2424,38 @@
       d.querySelector("a").focus();
     }
 
+    /* ---------------- areas (neptsbi-areas.js): phone #/area/<key>, desktop #/desk/<key> ---------------- */
+    function areaCtx() {
+      return {
+        c, m, link, allowedView, viewName,
+        viewOptions() {             // same choices as the view picker, as [value, label] pairs
+          const opts = [];
+          if (m.scope.level === "company") opts.push(["all", "Whole company"]);
+          c.regions.forEach(r => {
+            if (m.scope.level === "company" || r.id === m.scope.regionId) {
+              if (m.scope.level !== "base") opts.push(["r:" + r.id, "Region: " + r.name]);
+              c.bases.filter(b => b.region_id === r.id && (m.scope.level !== "base" || b.id === m.scope.baseId)).forEach(b => opts.push(["b:" + b.id, b.name]));
+            }
+          });
+          return opts;
+        },
+        fleet(view) {
+          const live = CHECKS.filter(ch => ch.live);
+          const sum = list => ({
+            vans: list.length, vor: list.filter(v => isVor(v)).length,
+            overdue: live.reduce((a, ch) => a + phoneCount(list, ch.key, "overdue"), 0),
+            soon: live.reduce((a, ch) => a + phoneCount(list, ch.key, "soon"), 0)
+          });
+          const list = c.vehicles.filter(v => inView(v, view));
+          const s = sum(list);
+          s.atRisk = c.hasRegister ? atRisk(list).length : 0;
+          s.problems = c.hasProblems ? c.problems.filter(p => (p.status === "Open" || p.status === "In progress") && list.some(v => v.id === p.vehicle_id)).length : 0;
+          s.byBase = c.bases.filter(b => list.some(v => v.base_id === b.id)).map(b => Object.assign({ name: b.name }, sum(list.filter(v => v.base_id === b.id))));
+          return s;
+        }
+      };
+    }
+
     /* ---------------- router ---------------- */
 
     async function reload() { NB.invalidate(); c = await NB.loadAll(); useChecks(); passesByVan = null; }
@@ -2428,12 +2464,16 @@
       try {
         NB.closePanel(true);
         const { parts, q } = parseHash();
+        document.body.classList.toggle("is-desk", parts[0] === "desk");
+        if (parts[0] !== "desk") NBA.disposeCharts();
         if (parts[0] === "list") renderList(q);
         else if (parts[0] === "van" && parts[1]) await renderVanSummary(parts[1].toUpperCase());
         else if (parts[0] === "mylist") renderMyList(q);
         else if (parts[0] === "vor") renderVor(q);
         else if (parts[0] === "atrisk") renderAtRisk(q);
         else if (parts[0] === "problems") renderProblems(q);
+        else if (parts[0] === "area" && parts[1]) NBA.renderArea(main, parts[1], q, areaCtx());
+        else if (parts[0] === "desk") NBA.renderDesk(main, parts[1] || "", q, areaCtx());
         else if (parts[0] === "log-mot" || parts[0] === "record") renderLogPage(q);
         else if (parts[0] === "record-service") renderRecordService(q);
         else if (parts[0] === "work") renderWork(q);
