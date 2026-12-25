@@ -308,8 +308,8 @@
     var opt = {
       color: pal, textStyle: { color: text, fontFamily: cssVar("--font", "system-ui") },
       tooltip: { trigger: "axis", valueFormatter: function (v) { return f(v); } },
-      legend: { top: 0, textStyle: { color: muted } },
-      grid: { left: 48, right: 16, top: 34, bottom: 28 },
+      legend: { top: 0, type: "scroll", textStyle: { color: muted } },
+      grid: { left: 48, right: 16, top: 40, bottom: 28 },
       xAxis: { type: "category", data: s.labels, axisLine: { lineStyle: { color: grid } }, axisLabel: { color: muted } },
       yAxis: { type: "value", min: s.min, max: s.max, splitLine: { lineStyle: { color: grid } }, axisLabel: { color: muted, formatter: function (v) { return f(v); } } },
       series: s.series.map(function (x, i) {
@@ -317,7 +317,7 @@
           smooth: s.type === "line", symbolSize: 6, emphasis: { focus: "series" } };
         if (s.type === "stack") o.stack = "all";
         if (i === 0 && s.target != null) o.markLine = { symbol: "none", silent: true, lineStyle: { color: danger, type: "dashed" },
-          label: { formatter: "Target " + f(s.target), color: danger }, data: [{ yAxis: s.target }] };
+          label: { formatter: "Target " + f(s.target), color: danger, position: "insideEndTop" }, data: [{ yAxis: s.target }] };
         return o;
       })
     };
