@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>neptsBI</title>
   <meta name="dougs-wallboard" content="on">
-  <!-- ?v=52 makes browsers fetch a matching set of files after each update -->
-  <link rel="stylesheet" href="dougs.css?v=52">
-  <link rel="stylesheet" href="neptsbi.css?v=52">
-  <script src="dougs.js?v=52"></script>
+  <!-- ?v=53 makes browsers fetch a matching set of files after each update -->
+  <link rel="stylesheet" href="dougs.css?v=53">
+  <link rel="stylesheet" href="neptsbi.css?v=53">
+  <script src="dougs.js?v=53"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-  <script src="neptsbi.js?v=52"></script>
-  <script src="neptsbi-areas.js?v=52"></script>
+  <script src="neptsbi.js?v=53"></script>
+  <script src="neptsbi-areas.js?v=53"></script>
   <style>
     /* ===== Layout (phone first; desktop look to come) ===== */
     .burger { background: none; border: 0; color: inherit; padding: 6px; margin: 0 4px 0 -6px; cursor: pointer; display: inline-flex; border-radius: 8px; }
@@ -49,6 +49,21 @@
     .app-header__nav { display: none !important; }       /* the burger menu replaces the top tabs */
     #main { max-width: 600px; }                            /* phone layout for the workflow screens */
     body.is-desk #main { max-width: 1280px; }              /* desktop detail pages (#/desk) */
+    @media (min-width: 1000px) {                           /* laptops: lists and summaries get room to breathe */
+      #main { max-width: 1280px; }
+      .n2-wrap { max-width: 980px; }
+    }
+    .dk-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+    .dk-tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 8px; }
+    .dk-grid table { font-size: .95rem; }
+    .dk-grid th, .dk-grid td { text-align: center; padding: 8px 6px; white-space: nowrap; }
+    .dk-grid tbody th, .dk-grid thead tr:first-child th:first-child { text-align: left; }
+    .dk-grid__check { border-left: 1px solid var(--border); }
+    .dk-grid__check a { color: inherit; text-decoration: none; } .dk-grid__check a:hover { text-decoration: underline; }
+    .dk-grid__sub { font-size: .78rem; color: var(--text-muted); font-weight: 600; }
+    .dk-n { min-width: 2.4em; padding: 2px 8px; font-size: 1rem; text-decoration: none; display: inline-block; }
+    .dk-cols { display: grid; grid-template-columns: 1.25fr 1fr; gap: 20px; align-items: start; }
+    .dk-more { font-size: .9rem; font-weight: 600; margin-left: 8px; }
     .drawer__soon { font-size: .75rem; color: var(--text-muted); font-weight: 600; }
     /* Lists in the new layout: whole words only, wider middle column */
     .n2-wrap .ph-list td { overflow-wrap: normal; word-break: normal; padding: 10px 10px; }
@@ -544,10 +559,84 @@
       inp.focus();
     }
 
+    // Desktop home (screens 1000px and wider): the same facts as the phone, laid out wide.
+    // Grid of checks by region / base (Pending then Overdue), to-do list and VOR side by side.
+    const WIDE = window.matchMedia("(min-width: 1000px)");
+    function renderDeskHome(q) {
+      const view = allowedView(q.get("view"));
+      const list = c.vehicles.filter(v => inView(v, view));
+      const vq = view === defaultView() ? "" : view;
+      const live = CHECKS.filter(ch => ch.live);
+      const canChoose = m.scope.level !== "base";
+      const pill = (n, kind, href) => `<a class="ph-n dk-n ${n === 0 ? "ph-n--ok" : kind === "overdue" ? "ph-n--bad" : "ph-n--warn"}" href="${href}">${n}</a>`;
+      const groups = view === "all"
+        ? c.regions.map(r => ({ name: r.name, view: "r:" + r.id, vans: list.filter(v => v.region_id === r.id) }))
+        : view.startsWith("r:") ? c.bases.filter(b => "r:" + b.region_id === view).map(b => ({ name: b.name, view: "b:" + b.id, vans: list.filter(v => v.base_id === b.id) }))
+        : [{ name: viewName(view), view, vans: list }];
+      const totPend = live.reduce((a, ch) => a + phoneCount(list, ch.key, "soon"), 0);
+      const totOver = live.reduce((a, ch) => a + phoneCount(list, ch.key, "overdue"), 0);
+      const vors = vorList(list), risk = c.hasRegister ? atRisk(list) : [];
+      const probs = c.hasProblems ? c.problems.filter(p => (p.status === "Open" || p.status === "In progress") && list.some(v => v.id === p.vehicle_id)).length : 0;
+      const mine = canAct() ? myItems(list) : [];
+      const tile = (val, label, tone, href) => `<a class="tile tile--${tone}" href="${href}"><div class="tile__value">${val}</div><div class="tile__label">${label}</div></a>`;
+      const grid = `<div class="table-wrap dk-grid"><table class="table">
+          <thead><tr><th rowspan="2">${view === "all" ? "Region" : "Base"}</th><th rowspan="2" class="num">Vans</th><th rowspan="2" class="num">VOR</th>
+            ${live.map(ch => `<th colspan="2" class="dk-grid__check"><a href="${link("", { view: vq, check: ch.key })}">${ch.label}</a></th>`).join("")}</tr>
+          <tr>${live.map(() => `<th class="dk-grid__sub">Pending</th><th class="dk-grid__sub">Overdue</th>`).join("")}</tr></thead>
+          <tbody>${groups.map(g => {
+            const gv = g.view === defaultView() ? "" : g.view, vor = g.vans.filter(v => isVor(v)).length;
+            return `<tr><th scope="row">${g.view === view ? esc(g.name) : `<a href="${link("", { view: g.view })}">${esc(g.name)}</a>`}</th>
+              <td class="num">${g.vans.length}</td>
+              <td class="num">${pill(vor, "overdue", link("vor", { view: gv }))}</td>
+              ${live.map(ch => `<td class="num">${pill(phoneCount(g.vans, ch.key, "soon"), "soon", link("", { view: gv, check: ch.key, kind: "soon" }))}</td>
+                <td class="num">${pill(phoneCount(g.vans, ch.key, "overdue"), "overdue", link("", { view: gv, check: ch.key, kind: "overdue" }))}</td>`).join("")}</tr>`;
+          }).join("")}</tbody></table></div>`;
+      const oneBase = view.startsWith("b:");
+      const todo = (canAct() ? mine : myItemsAll(list)).slice(0, 14);
+      const todoRows = todo.length ? `<div class="ph-list"><table><tbody>${todo.map(it => {
+          const where = oneBase ? "" : `<div class="small muted">${esc(it.v ? it.v.base_name : c.baseById.get(it.item.base_id).name)}</div>`;
+          const open = it.problem ? `data-problem="${it.problem.id}"` : it.item ? `data-item="${it.item.id}"` : `${it.daily ? "data-daily" : "data-open"}="${esc(it.v.registration)}" data-check="${it.check}"`;
+          const what = it.problem ? (it.problem.safety ? "Safety problem" : "Problem") : it.daily ? NO_TEXT[it.check] : CHECK_NAME[it.check];
+          return `<tr ${open} tabindex="0"><td><span class="reg${it.item ? " reg--item" : ""}">${esc(it.item ? it.item.asset_no : it.v.registration)}</span>${where}</td>
+            <td>${what}<div class="small muted">${esc(it.why)}</div></td><td class="n2-act">${canAct() ? it.act + " ›" : "›"}</td></tr>`;
+        }).join("")}</tbody></table></div>` : `<div class="empty">All clear.</div>`;
+      const vorRows = vors.length ? `<div class="ph-list"><table><thead><tr><th>Reg</th><th>Why</th><th>Since</th></tr></thead><tbody>${vors.slice(0, 10).map(x =>
+          `<tr ${x.problem ? `data-problem="${x.problem}"` : `data-open="${esc(x.v.registration)}" data-check="mot"`} tabindex="0"><td><span class="reg">${esc(x.v.registration)}</span>${oneBase ? "" : `<div class="small muted">${esc(x.v.base_name)}</div>`}</td>
+           <td>${esc(x.why)}</td><td>${shortDate(x.since)}<div class="small muted">${daysAgo(x.since)} days</div></td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">None.</div>`;
+      main.innerHTML = `<div class="dk-home">
+        <div class="dk-head"><div>${canChoose
+            ? `<label for="dkView" class="visually-hidden">Showing</label><select id="dkView" class="ph-title-select">${viewOptions(view, false)}</select>`
+            : `<h1 style="margin:0">${esc(viewName(view))}</h1>`}<p class="ph-sub">${fmtNum(list.length)} vehicles</p></div>
+          <a class="btn" href="${link("desk", { view })}">Leaders' overview ›</a></div>
+        <div class="tiles dk-tiles">
+          ${tile(fmtNum(list.length), "Vans", "info", link("list", { status: "all", view: vq }))}
+          ${tile(vors.length, "VOR", vors.length ? "danger" : "ok", link("vor", { view: vq }))}
+          ${c.hasRegister ? tile(risk.length, "At risk", risk.length ? "warn" : "ok", link("atrisk", { view: vq })) : ""}
+          ${c.hasProblems ? tile(probs, "Open problems", probs ? "warn" : "ok", "#/problems") : ""}
+          ${tile(totPend, "Pending", totPend ? "warn" : "ok", link("mylist", { view: vq }))}
+          ${tile(totOver, "Overdue", totOver ? "danger" : "ok", link("mylist", { view: vq }))}
+        </div>
+        <h2 class="n2-sec">${view.startsWith("b:") ? "Checks" : "Checks by " + (view === "all" ? "region" : "base")}</h2>${grid}
+        <div class="dk-cols">
+          <section><h2 class="n2-sec">${canAct() ? "My list" : "Needs doing"} <span class="muted">(${(canAct() ? mine : myItemsAll(list)).length})</span>
+            <a class="dk-more" href="${link("mylist", { view: vq })}">All ›</a></h2>${todoRows}</section>
+          <section><h2 class="n2-sec">VOR <span class="muted">(${vors.length})</span> <a class="dk-more" href="${link("vor", { view: vq })}">All ›</a></h2>${vorRows}
+            ${risk.length ? `<h2 class="n2-sec">At risk <span class="muted">(${risk.length})</span> <a class="dk-more" href="${link("atrisk", { view: vq })}">All ›</a></h2>
+              <div class="ph-list"><table><tbody>${risk.slice(0, 6).map(r => `<tr data-daily="${esc(r.v.registration)}" data-check="${r.items[0].item}" tabindex="0">
+                <td><span class="reg">${esc(r.v.registration)}</span></td><td>${r.items.map(x => NO_TEXT[x.item]).join(", ")}</td><td class="n2-act">›</td></tr>`).join("")}</tbody></table></div>` : ""}
+          </section></div></div>`;
+      wireRows(main);
+      const sel = document.getElementById("dkView");
+      if (sel) sel.addEventListener("change", () => { location.hash = link("", { view: sel.value === defaultView() ? "" : sel.value }); });
+    }
+    // Leaders can't act, but still want to see what's outstanding: same list, no action words
+    const myItemsAll = list => myItems(list);
+
     function renderHome(q) {
       setNav("home");
       if (m.role.key === "driver") return renderDriverHome();
-      return renderPhoneHome(q);   // new layout: same home on every screen for now
+      if (WIDE.matches && !q.get("check")) return renderDeskHome(q);   // laptop / desktop: the wide dashboard
+      return renderPhoneHome(q);
 
       const view = allowedView(q.get("view"));
       const list = c.vehicles.filter(v => inView(v, view));
@@ -1886,7 +1975,7 @@
       return { why: "MOT expired – " + (v.booked ? "booked " + shortDate(v.booking_date) : rq ? lcFirst(reqText(rq)) : "not booked"), since: v.due_date };
     }
     const vorList = list => list.filter(v => isVor(v)).map(v => ({ v, ...vorInfo(v) }))
-      .sort((a, b) => a.since.localeCompare(b.since));
+      .sort((a, b) => (a.since || "").localeCompare(b.since || ""));
 
     // My list: only things I can do something about now (a booked van is waiting, not a job)
     function myItems(list) {
@@ -2497,6 +2586,7 @@
         document.getElementById("burgerBtn").addEventListener("click", openDrawer);
         document.title = "neptsBI – " + m.person.name;
         window.addEventListener("hashchange", render);
+        WIDE.addEventListener("change", () => { if (!parseHash().parts[0]) render(); });
         render();
       } catch (err) {
         if (err && err.message === "Not signed in") return;
