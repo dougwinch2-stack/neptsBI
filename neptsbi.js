@@ -193,9 +193,11 @@
       // Vehicle problems reported by crews (16_vehicle_problems.sql) – optional
       db.from("problem_list").select("*"),
       // Reasons and plans for overdue items (17_overdue_plans.sql) – optional
-      db.from("overdue_plan_list").select("*").order("recorded_at", { ascending: false })
+      db.from("overdue_plan_list").select("*").order("recorded_at", { ascending: false }),
+      // Checks and audits done on the phone (18_area_checks.sql) – optional
+      db.from("area_check_list").select("*").order("done_on", { ascending: false }).limit(5000)
     ]);
-    for (var i = 0; i < results.length - 8; i++) if (results[i].error) throw results[i].error;
+    for (var i = 0; i < results.length - 9; i++) if (results[i].error) throw results[i].error;
 
     var c = {
       regions: results[0].data, bases: results[1].data, roles: results[2].data,
@@ -245,6 +247,8 @@
     c.vehicles.forEach(function (v) { v.daily = dy.get(v.id) || {}; });
     c.hasKits = !results[18].error;
     c.kits = c.hasKits ? results[18].data : [];
+    c.hasAreaChecks = !results[21].error;
+    c.areaChecks = c.hasAreaChecks ? results[21].data : [];
     c.hasPlans = !results[20].error;
     c.plans = c.hasPlans ? results[20].data : [];
     c.hasProblems = !results[19].error;

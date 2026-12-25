@@ -36,7 +36,7 @@
     { key: "journeys", group: "patients", title: "Journeys & KPIs", status: "part",
       phone: "Today's late and at-risk collections at my base.",
       desk: "Contract KPIs against 85%, why journeys were late or cancelled, own crews vs third parties and taxis.",
-      needs: ["Full list of the 12 contract KPIs (only 4 known)", "Journeys table in Supabase", "Feed from the journey booking system"] },
+      needs: ["Confirm the 12 contract KPIs (4 known, 8 made up)", "Journeys table in Supabase", "Feed from the journey booking system"] },
     { key: "complaints", group: "patients", title: "Complaints & feedback", status: "part",
       phone: "Log a compliment, complaint or feedback; see what needs answering this week.",
       desk: "Patient and hospital-staff complaints, themes, answered in time.",
@@ -53,6 +53,10 @@
       phone: "Today's staffing gaps at my base.",
       desk: "Staff needed vs available, sickness, other absence, starters and leavers, bank, overtime and agency.",
       needs: ["Staff and shifts in Supabase", "Rota feed"] },
+    { key: "capacity", group: "people", title: "Staffing capacity", status: "part",
+      phone: "Best on a desktop – staff needed to meet every rule against staff available.",
+      desk: "Hours needed for journeys, checks, audits, training and absence cover vs staff planned and available; why rules get missed.",
+      needs: ["Real figures for each assumption (hours per journey, course lengths)", "Assumptions into the rules table", "Rota and journey feeds"] },
     { key: "training", group: "people", title: "Training & people checks", status: "part",
       phone: "My training due; my team's overdue.",
       desk: "Compliance by course and base; DBS, appraisals, supervision.",
@@ -99,12 +103,26 @@
     }
     return out;
   }
+  // The 12 contract KPIs. The first 4 are known from the inspection report; the other 8 are MADE UP for the demo
+  // (typical of patient transport contracts) until we have the real list. lower = smaller is better.
   var KPIS = [
-    { key: "dia", name: "Dialysis arrival", rule: "Arrive up to 30 min before the appointment", base: 71 },
-    { key: "opa", name: "Outpatient arrival", rule: "Arrive up to 60 min before the appointment", base: 72 },
-    { key: "dis", name: "Discharge collection", rule: "Collected within 120 min of being ready", base: 62 },
-    { key: "opr", name: "Outpatient return", rule: "Collected within 45 min of the appointment ending", base: 58 }
+    { key: "dia", name: "Dialysis arrival", rule: "Arrive up to 30 min before the appointment", target: 85, base: 71, sens: 150, known: true },
+    { key: "opa", name: "Outpatient arrival", rule: "Arrive up to 60 min before the appointment", target: 85, base: 72, sens: 150, known: true },
+    { key: "dis", name: "Discharge collection", rule: "Collected within 120 min of being ready", target: 85, base: 62, sens: 150, known: true },
+    { key: "opr", name: "Outpatient return", rule: "Collected within 45 min of the appointment ending", target: 85, base: 58, sens: 150, known: true },
+    { key: "dir", name: "Dialysis return", rule: "Collected within 30 min of treatment ending", target: 90, base: 74, sens: 140 },
+    { key: "tov", name: "Time on vehicle", rule: "No more than 60 min on board for journeys under 10 miles", target: 95, base: 91, sens: 40 },
+    { key: "eol", name: "End of life fast track", rule: "Collected within 60 min of the request", target: 95, base: 81, sens: 90 },
+    { key: "calls", name: "Calls answered", rule: "Answered within 60 seconds", target: 90, base: 82, sens: 60 },
+    { key: "aband", name: "Calls abandoned", rule: "Caller hangs up before an answer – 5% or less", target: 5, base: 6.4, sens: -40, lower: true },
+    { key: "abort", name: "Aborted by us", rule: "Journeys aborted because of us – 1% or less", target: 1, base: 1.1, sens: -8, lower: true },
+    { key: "conf", name: "Next-day bookings confirmed", rule: "Confirmed to the patient by 6pm the day before", target: 95, base: 93, sens: 20 },
+    { key: "ack", name: "Complaints acknowledged", rule: "Within 3 working days", target: 100, base: 99.6, sens: 0 }
   ];
+  function kMet(k, v) { return k.lower ? v <= k.target : v >= k.target; }
+  function kRag(k, v) { return kMet(k, v) ? "ok" : (k.lower ? v <= k.target * 1.5 : v >= k.target - 10) ? "warn" : "danger"; }
+  function kFmt(k, v) { return k.lower ? pct(v, 1) : pct(v); }
+  function kMetCount(o) { return KPIS.filter(function (k) { return kMet(k, o.kpi[k.key]); }).length; }
   var TARGET = 85;
   var REASONS = [["staff", "Not enough crews"], ["hosp", "Hospital / patient not ready"], ["veh", "Vehicle off road"],
     ["plan", "Planning / booking"], ["traffic", "Traffic"], ["sub", "Third party late"]];
@@ -132,7 +150,10 @@
         var journeys = Math.round(n * 126 * (1 + season) * (0.95 + r() * 0.1));
         var gap = 0.07 + r() * 0.05 + (i > 8 ? (i - 8) * 0.006 : 0) + ([6, 7].indexOf(mo.m) >= 0 ? 0.02 : 0);  // staff short
         var kpi = {};
-        KPIS.forEach(function (k) { kpi[k.key] = Math.max(30, Math.min(96, k.base * skill - (gap - 0.1) * 150 + (r() - 0.5) * 6)); });
+        KPIS.forEach(function (k) {
+          if (k.lower) kpi[k.key] = Math.max(0.2, k.base / skill - (gap - 0.1) * k.sens + (r() - 0.5) * k.base * 0.25);
+          else kpi[k.key] = Math.max(30, Math.min(k.target >= 99 ? 100 : 99, k.base * (k.sens ? skill : 1) - (gap - 0.1) * k.sens + (r() - 0.5) * (k.sens ? 6 : 1)));
+        });
         var ontime = (kpi.dia * 0.32 + kpi.opa * 0.51 + kpi.dis * 0.17) / 100;
         var late = Math.round(journeys * (1 - ontime));
         var staffShare = 0.25 + gap * 1.6, rest = 1 - staffShare;
@@ -218,6 +239,44 @@
     return o;
   }
   function series(D, c, view, fn) { return D.M.map(function (_, i) { return fn(agg(D, c, view, i)); }); }
+
+  /* ---------------- capacity: staff needed to meet every rule ----------------
+     MADE-UP ASSUMPTIONS for the demo – each one to be replaced with a real figure (and moved to the rules table). */
+  var CAP = {
+    hoursPerJourney: 2.45,     // staff hours per journey: crew time incl. travel and waiting, single and double crews
+    weekHours: 37.5,           // hours in a full-time week
+    dailyCheck: 0.25,          // hours per van per day for the start-of-shift vehicle check
+    vanUse: 0.85,              // share of vans on the road on a given day
+    spotCheck: 0.5, spotPerWeek: 2,                 // IPC policy: 2 van spot checks a week per base
+    uniformCheck: 0.1,         // hours per staff uniform & hand hygiene check (5 a week at bases of 40+, else 2)
+    housekeeping: 2, coshh: 1, // monthly audits, hours each
+    baseChecks: 0.5,           // hours a day for base safety checks
+    kitPer50: 2,               // hours a week per 50 vans swapping and restocking kits
+    courseHours: { "First aid": 6, "Basic life support": 4, "Safeguarding L2": 3, "Autism & learning disabilities": 1.5, "Manual handling": 4,
+      "Fire safety": 1, "Health & safety": 1, "Infection prevention & control": 1, "Dementia awareness": 1, "Equality, diversity & inclusion": 1,
+      "Mental capacity & DoLS": 1.5, "DNACPR / end of life": 1, "Information governance": 1, "Prevent": 1, "Conflict resolution": 2 },
+    appraisal: 5.5             // hours a person a year: appraisal + supervision
+  };
+  var CAP_PARTS = [["journeys", "Patient journeys"], ["checks", "Vehicle & kit checks"], ["audits", "Audits & base checks"],
+    ["training", "Training & supervision"], ["absence", "Cover for sickness & leave"]];
+  function capacity(D, c, view, i) {
+    var o = agg(D, c, view, i), bs = basesIn(c, view);
+    var vans = c.vehicles.filter(function (v) { return bs.some(function (b) { return b.id === v.base_id; }); }).length;
+    var staff = o.wf.act, wk = 52 / 12;
+    var trainYear = COURSES.reduce(function (a, cr) { return a + (CAP.courseHours[cr[0]] || 1) / cr[1]; }, 0);
+    var h = {
+      journeys: o.journeys / wk * CAP.hoursPerJourney,
+      checks: vans * 7 * CAP.dailyCheck * CAP.vanUse + vans / 50 * CAP.kitPer50,
+      audits: bs.length * (CAP.spotCheck * CAP.spotPerWeek + 7 * CAP.baseChecks + (CAP.housekeeping + CAP.coshh) / wk) +
+        bs.reduce(function (a, b) { return a + (c.vehicles.filter(function (v) { return v.base_id === b.id; }).length * 2.08 >= 40 ? 5 : 2) * CAP.uniformCheck; }, 0),
+      training: staff * (trainYear + CAP.appraisal) / 52
+    };
+    var work = h.journeys + h.checks + h.audits + h.training, absPct = (o.wf.st + o.wf.lt + o.wf.abs) / 100;
+    h.absence = work / (1 - absPct) - work;
+    var neededWTE = (work + h.absence) / CAP.weekHours;
+    return { hours: h, needed: neededWTE, planned: o.wf.req, available: o.wf.act, absPct: absPct * 100, trainYear: trainYear,
+      wte: CAP_PARTS.reduce(function (a, p) { a[p[0]] = h[p[0]] / CAP.weekHours; return a; }, {}) };
+  }
 
   /* ---------------- small helpers ---------------- */
   function pct(v, dp) { return (Math.round(v * Math.pow(10, dp || 0)) / Math.pow(10, dp || 0)).toFixed(dp || 0) + "%"; }
@@ -310,7 +369,8 @@
       tooltip: { trigger: "axis", valueFormatter: function (v) { return f(v); } },
       legend: { top: 0, type: "scroll", textStyle: { color: muted } },
       grid: { left: 48, right: 16, top: 40, bottom: 28 },
-      xAxis: { type: "category", data: s.labels, axisLine: { lineStyle: { color: grid } }, axisLabel: { color: muted } },
+      xAxis: { type: "category", data: s.labels, axisLine: { lineStyle: { color: grid } },
+        axisLabel: { color: muted, interval: s.labels.some(function (l) { return l.length > 10; }) ? 0 : "auto", rotate: s.labels.some(function (l) { return l.length > 10; }) ? 25 : 0 } },
       yAxis: { type: "value", min: s.min, max: s.max, splitLine: { lineStyle: { color: grid } }, axisLabel: { color: muted, formatter: function (v) { return f(v); } } },
       series: s.series.map(function (x, i) {
         var o = { name: x.name, type: s.type === "line" ? "line" : "bar", data: x.values.map(function (v) { return Math.round(v * 10) / 10; }),
@@ -321,7 +381,135 @@
         return o;
       })
     };
+    (s.overlay || []).forEach(function (x, i) {
+      opt.series.push({ name: x.name, type: "line", data: x.values.map(function (v) { return Math.round(v * 10) / 10; }), symbolSize: 5,
+        lineStyle: { width: 2.5, type: i ? "dashed" : "solid" }, itemStyle: { color: i ? muted : danger } });
+    });
+    if (s.labels.some(function (l) { return l.length > 10; })) opt.grid.bottom = 90;
     ch.setOption(opt);
+  }
+
+
+  /* ---------------- real checks and audits (18_area_checks.sql) ---------------- */
+  var BASE_ITEMS = ["Oxygen store locked and signed", "Fire exits clear", "Clinical waste bin", "Toilets and wash stations", "CCTV working", "Key cupboard", "Stretcher batteries charged"];
+  var SPOT_PARTS = ["Exterior", "Cab", "Saloon", "Equipment"];
+  function iso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  function weekStart(offsetWeeks) { var d = new Date(); d.setHours(12); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * (offsetWeeks || 0)); return iso(d); }
+  function monthStart(offsetMonths) { var d = new Date(); return iso(new Date(d.getFullYear(), d.getMonth() + (offsetMonths || 0), 1)); }
+  function ruleNum(c, k, d) { return c.rules[k] ? +c.rules[k].value : d; }
+  function baseVans(c, id) { return c.vehicles.filter(function (v) { return v.base_id === id; }); }
+  function uniformReq(c, b) { return baseVans(c, b.id).length * 2.08 >= ruleNum(c, "uniform_big_staff", 40) ? ruleNum(c, "uniform_checks_big", 5) : ruleNum(c, "uniform_checks_small", 2); }
+  function checks(c, baseId, kind, from, to) {
+    return c.areaChecks.filter(function (x) { return x.base_id === baseId && x.kind === kind && x.done_on >= from && (!to || x.done_on < to); });
+  }
+  // What each base still owes: used by the phone pages and by the Overdue page
+  function checkStatus(c, b) {
+    var w0 = weekStart(0), wPrev = weekStart(-1), m0 = monthStart(0), mPrev = monthStart(-1), t = NB.isoToday(), y = NB.isoToday(-1);
+    var spotReq = ruleNum(c, "spot_checks_per_week", 2), uniReq = uniformReq(c, b);
+    return {
+      spotReq: spotReq, uniReq: uniReq,
+      spotWeek: checks(c, b.id, "spot", w0), spotLast: checks(c, b.id, "spot", wPrev, w0),
+      uniWeek: checks(c, b.id, "uniform", w0), uniLast: checks(c, b.id, "uniform", wPrev, w0),
+      houseMonth: checks(c, b.id, "housekeeping", m0), houseLast: checks(c, b.id, "housekeeping", mPrev, m0),
+      coshhMonth: checks(c, b.id, "coshh", m0), coshhLast: checks(c, b.id, "coshh", mPrev, m0),
+      baseToday: checks(c, b.id, "base", t), baseYesterday: checks(c, b.id, "base", y, t),
+      lastWeekEnd: iso(new Date(NB.parseDate(w0).getTime() - 864e5)), lastMonthEnd: iso(new Date(NB.parseDate(m0).getTime() - 864e5)),
+      wPrev: wPrev, mPrev: mPrev, y: y
+    };
+  }
+  // Overdue items from the real checks (replaces the demo ones for cleaning audits and base checks)
+  function overdueChecks(c, view) {
+    var out = [];
+    basesIn(c, view).forEach(function (b) {
+      var st = checkStatus(c, b), href = "#/area/ipc?view=b:" + b.id;
+      var miss = st.spotReq - st.spotLast.length;
+      if (miss > 0) out.push({ key: "spot:" + b.id + ":" + st.wPrev, area: "ipc", base_id: b.id, what: "Van spot checks – " + miss + " of " + st.spotReq + " missed",
+        sub: "Week of " + NB.fmtDay(st.wPrev), due: st.lastWeekEnd, owner: "Base manager", href: href });
+      miss = st.uniReq - st.uniLast.length;
+      if (miss > 0) out.push({ key: "uniform:" + b.id + ":" + st.wPrev, area: "ipc", base_id: b.id, what: "Uniform & hand hygiene – " + miss + " of " + st.uniReq + " missed",
+        sub: "Week of " + NB.fmtDay(st.wPrev), due: st.lastWeekEnd, owner: "Base manager", href: href });
+      if (!st.houseLast.length && !st.houseMonth.length) out.push({ key: "housekeeping:" + b.id + ":" + st.mPrev, area: "ipc", base_id: b.id, what: "Monthly housekeeping audit",
+        sub: "Not done last month", due: st.lastMonthEnd, owner: "Base manager", href: href });
+      if (!st.coshhLast.length && !st.coshhMonth.length) out.push({ key: "coshh:" + b.id + ":" + st.mPrev, area: "ipc", base_id: b.id, what: "Monthly COSHH audit",
+        sub: "Not done last month", due: st.lastMonthEnd, owner: "Base manager", href: href });
+      BASE_ITEMS.forEach(function (it) {
+        var yd = st.baseYesterday.filter(function (x) { return x.item === it; }), td = st.baseToday.filter(function (x) { return x.item === it; });
+        var latest = td[0] || yd[0];
+        if (!yd.length) out.push({ key: "base:" + b.id + ":" + it + ":" + st.y, area: "basechecks", base_id: b.id, what: it, sub: "Not checked yesterday",
+          due: st.y, owner: "Base manager", href: "#/area/basechecks?view=b:" + b.id });
+        else if (latest && !latest.passed) out.push({ key: "baseprob:" + b.id + ":" + it + ":" + latest.done_on, area: "basechecks", base_id: b.id, what: it + " – problem",
+          sub: latest.note || "", due: latest.done_on, owner: "Base manager", safety: /Oxygen|Fire/.test(it), href: "#/area/basechecks?view=b:" + b.id });
+      });
+    });
+    return out;
+  }
+  function openCheckForm(kind, b, ctx, preset) {
+    var c = ctx.c, title = { spot: "Van spot check", uniform: "Uniform & hand hygiene", housekeeping: "Housekeeping audit", coshh: "COSHH audit", base: preset || "Base check" }[kind];
+    var p = NB.openPanel(title + " – " + b.name), body = "";
+    var yn = function (name, label, yes, no) { return '<fieldset class="nba-yn"><legend>' + esc(label) + '</legend><label><input type="radio" name="' + name + '" value="1" checked> ' + (yes || "Pass") +
+      '</label><label><input type="radio" name="' + name + '" value="0"> ' + (no || "Fail") + "</label></fieldset>"; };
+    if (kind === "spot") {
+      var last = {}; c.areaChecks.forEach(function (x) { if (x.kind === "spot" && x.vehicle_id && !last[x.vehicle_id]) last[x.vehicle_id] = x.done_on; });
+      var vans = baseVans(c, b.id).slice().sort(function (p1, p2) { return (last[p1.id] || "").localeCompare(last[p2.id] || "") || p1.registration.localeCompare(p2.registration); });
+      body = '<div class="field"><label for="ckVan">Van <span class="muted">(longest since a spot check first)</span></label><select class="input" id="ckVan">' +
+        vans.map(function (v) { return '<option value="' + v.id + '">' + esc(v.registration) + (last[v.id] ? " – last " + NB.fmtDay(last[v.id]) : " – never") + "</option>"; }).join("") + "</select></div>" +
+        SPOT_PARTS.map(function (x, i) { return yn("ck" + i, x); }).join("");
+    } else if (kind === "uniform") {
+      body = '<div class="field"><label for="ckWho">Who was checked</label><input class="input" id="ckWho" maxlength="60" placeholder="e.g. Driver 012"></div>' +
+        yn("ck0", "Uniform", "OK", "Not OK") + yn("ck1", "Hand hygiene (5 moments)", "OK", "Not OK");
+    } else if (kind === "base") {
+      body = yn("ck0", preset, "OK", "Problem");
+    } else body = yn("ck0", "Result");
+    p.el.innerHTML = '<div class="panel__body">' + body + '<div class="field"><label for="ckNote">What was wrong <span class="muted">(needed if anything failed)</span></label><textarea class="input" id="ckNote" rows="2" maxlength="300"></textarea></div>' +
+      '<div class="errbox" data-err role="alert"></div></div><div class="panel__foot"><button class="btn btn--primary" type="button" data-save>Save</button></div>';
+    var err = p.el.querySelector("[data-err]"), save = p.el.querySelector("[data-save]");
+    save.addEventListener("click", function () {
+      var vals = [].slice.call(p.el.querySelectorAll("fieldset")).map(function (f) { return f.querySelector("input:checked").value === "1"; });
+      var passed = vals.every(Boolean), note = p.el.querySelector("#ckNote").value.trim();
+      var who = kind === "uniform" ? p.el.querySelector("#ckWho").value.trim() : kind === "base" ? preset : "";
+      if (kind === "uniform" && who.length < 2) { err.textContent = "Say who was checked."; return; }
+      if (!passed && note.length < 3) { err.textContent = "Say what was wrong."; return; }
+      save.disabled = true;
+      NB.db.rpc("log_area_check", { p_kind: kind, p_base: b.id, p_vehicle: kind === "spot" ? +p.el.querySelector("#ckVan").value : null, p_item: who,
+        p_score: kind === "spot" ? Math.round(vals.filter(Boolean).length / vals.length * 100) : null, p_passed: passed, p_note: note, p_person: ctx.personCode })
+        .then(function (r) {
+          if (r.error) { err.textContent = NB.friendlyError(r.error); save.disabled = false; return; }
+          p.close(); ctx.reloadAndRender(title + " saved");
+        });
+    });
+  }
+  function realChecksPage(a, ctx, view) {
+    var c = ctx.c, bs = basesIn(c, view);
+    function n(x, req) { return '<span class="ph-n ' + (x >= req ? "ph-n--ok" : "ph-n--warn") + '">' + x + "/" + req + "</span>"; }
+    if (bs.length > 1) {
+      return '<h2 class="n2-sec">' + (a.key === "ipc" ? "This week by base" : "Today by base") + '</h2><div class="ph-list"><table><thead><tr><th>Base</th>' +
+        (a.key === "ipc" ? "<th>Spot</th><th>Uniform</th><th>Audits</th>" : "<th>Checked today</th>") + "</tr></thead><tbody>" + bs.map(function (b) {
+          var st = checkStatus(c, b);
+          return '<tr><td><a href="' + ctx.link("area/" + a.key, { view: "b:" + b.id }) + '">' + esc(b.name) + "</a></td>" + (a.key === "ipc"
+            ? "<td>" + n(st.spotWeek.length, st.spotReq) + "</td><td>" + n(st.uniWeek.length, st.uniReq) + "</td><td>" + n((st.houseMonth.length ? 1 : 0) + (st.coshhMonth.length ? 1 : 0), 2) + "</td>"
+            : "<td>" + n(BASE_ITEMS.filter(function (it) { return st.baseToday.some(function (x) { return x.item === it; }); }).length, BASE_ITEMS.length) + "</td>") + "</tr>";
+        }).join("") + "</tbody></table></div>";
+    }
+    var b = bs[0], st = checkStatus(c, b), can = ctx.canRecord;
+    var btn = function (kind, label, preset) { return can ? '<button class="btn btn--sm" type="button" data-ck="' + kind + '"' + (preset ? ' data-preset="' + esc(preset) + '"' : "") + ">" + label + "</button>" : ""; };
+    var html = "";
+    if (a.key === "ipc") {
+      html = '<h2 class="n2-sec">This week</h2><div class="ph-list nba-ck"><table><tbody>' +
+        "<tr><td><b>Van spot checks</b><div class='small muted'>" + (st.spotWeek.length ? st.spotWeek.map(function (x) { return esc(x.registration || "") + " " + (x.score != null ? x.score + "%" : ""); }).join(" · ") : "None yet") + "</div></td><td>" + n(st.spotWeek.length, st.spotReq) + "</td><td>" + btn("spot", "Do one") + "</td></tr>" +
+        "<tr><td><b>Uniform & hand hygiene</b><div class='small muted'>" + st.uniWeek.length + " people checked</div></td><td>" + n(st.uniWeek.length, st.uniReq) + "</td><td>" + btn("uniform", "Check") + "</td></tr></tbody></table></div>" +
+        '<h2 class="n2-sec">This month</h2><div class="ph-list nba-ck"><table><tbody>' +
+        [["housekeeping", "Housekeeping audit", st.houseMonth], ["coshh", "COSHH audit", st.coshhMonth]].map(function (x) {
+          return "<tr><td><b>" + x[1] + "</b><div class='small muted'>" + (x[2].length ? "Done " + NB.fmtDay(x[2][0].done_on) + (x[2][0].passed ? "" : " – problems found") : "Not done yet") + "</div></td><td>" +
+            n(x[2].length ? 1 : 0, 1) + "</td><td>" + (x[2].length ? "" : btn(x[0], "Do it")) + "</td></tr>"; }).join("") + "</tbody></table></div>" +
+        '<p class="muted nba-note">Rules: ' + st.spotReq + " van spot checks and " + st.uniReq + " uniform checks a week; housekeeping and COSHH monthly. Missed ones go to Overdue.</p>";
+    } else {
+      html = '<h2 class="n2-sec">Today</h2><div class="ph-list nba-ck"><table><tbody>' + BASE_ITEMS.map(function (it) {
+        var d = st.baseToday.filter(function (x) { return x.item === it; })[0];
+        return "<tr><td><b>" + esc(it) + "</b>" + (d && !d.passed ? "<div class='small text-danger'>" + esc(d.note || "Problem") + "</div>" : "") + "</td><td>" +
+          (d ? '<span class="nba-t--' + (d.passed ? "ok" : "danger") + '">' + (d.passed ? "OK" : "Problem") + "</span>" : '<span class="muted">Not done</span>') + "</td><td>" + (d ? "" : btn("base", "Check", it)) + "</td></tr>";
+      }).join("") + "</tbody></table></div>";
+    }
+    return html;
   }
 
   /* ---------------- phone pages (#/area/<key>) ---------------- */
@@ -356,7 +544,7 @@
         return '<h2 class="n2-sec">Today at ' + esc(where) + "</h2>" + list(["Shift", "Needed", "Gap"], rows2) +
           '<p class="muted nba-note">Last month: ' + pct(last.gapPct, 1) + " of staff hours short; sickness " + pct(last.wf.st + last.wf.lt, 1) + ".</p>";
       }
-      case "ipc": {
+      case "ipc": if (c.hasAreaChecks) return realChecksPage(a, ctx, view); {
         var vansHere = c.vehicles.filter(function (v) { return bs.some(function (x) { return x.id === v.base_id; }); });
         var pick = []; for (var k = 0; k < 2 && vansHere.length; k++) pick.push(vansHere[Math.floor(r() * vansHere.length)]);
         var rows3 = pick.map(function (v, j) { return row(["Spot check", '<a href="#/van/' + esc(v.registration) + '">' + esc(v.registration) + "</a>", j ? "Due Friday" : "Due today"], j ? "" : "warn"); });
@@ -366,7 +554,7 @@
         return '<h2 class="n2-sec">This week at ' + esc(where) + "</h2>" + list(["Check", "What", "When"], rows3) +
           '<p class="muted nba-note">Deep cleans are on the home page (Deep clean check).</p>';
       }
-      case "basechecks": {
+      case "basechecks": if (c.hasAreaChecks) return realChecksPage(a, ctx, view); {
         var items = ["Oxygen store locked and signed", "Fire exits clear", "Clinical waste bin collected", "Toilets and wash stations", "CCTV working", "Key cupboard", "Stretcher batteries charged"];
         return '<h2 class="n2-sec">Today at ' + esc(where) + "</h2>" + list(["Check", "Status"], items.map(function (t) {
           var x = r(); return row([t, x < 0.15 ? "Overdue" : x < 0.4 ? "Due today" : "Done"], x < 0.15 ? "danger" : x < 0.4 ? "warn" : "ok"); }));
@@ -395,6 +583,12 @@
         return '<h2 class="n2-sec">Open actions</h2>' + list(["Action", "Owner", "Due"], acts.map(function (x) {
           return row([esc(x.action), esc(x.owner), x.days < 0 ? -x.days + " days late" : "in " + x.days + " days"], x.days < 0 ? "danger" : x.days < 14 ? "warn" : ""); }));
       }
+      case "capacity": {
+        var cp = capacity(D, c, view, D.M.length - 1);
+        return '<div class="tiles">' + tile(fmtNum(Math.round(cp.needed)), "Staff needed (WTE)", "info") + tile(fmtNum(Math.round(cp.available)), "Staff available (WTE)", "info") +
+          tile(fmtNum(Math.round(cp.needed - cp.available)), "Short", cp.needed > cp.available ? "danger" : "ok") + "</div>" +
+          '<p class="muted">Needed = every rule met: journeys, checks, audits, training and cover for absence. Detail on the desktop view.</p>';
+      }
       case "pack":
         return '<div class="tiles">' + tile(pct(last.onTime), "On time (last month)", rag(last.onTime)) + tile(pct(last.gapPct, 1), "Staff hours short", last.gapPct > 10 ? "danger" : "warn") + "</div>" +
           '<p class="muted">The full pack is on the desktop view.</p>';
@@ -407,14 +601,17 @@
     if (!a) { main.innerHTML = '<div class="n2-wrap"><a class="back-link" href="#/">Home</a><div class="empty">Not found.</div></div>'; return; }
     var view = ctx.allowedView(q.get("view")), D = build(ctx.c);
     main.innerHTML = '<div class="n2-wrap nba">' +
-      '<div class="nba-head"><h1 class="page-title">' + esc(a.title) + "</h1>" + statusChip(a) + "</div>" +
+      '<div class="nba-head"><h1 class="page-title">' + esc(a.title) + "</h1>" + ((a.key === "ipc" || a.key === "basechecks") && ctx.c.hasAreaChecks ? statusChip({ status: "live" }) : statusChip(a)) + "</div>" +
       (a.key === "admin" || a.key === "fleet" || a.key === "equipment" || a.key === "problems" || a.key === "mileage" ? "" : viewSelect(ctx, view, "area/" + a.key)) +
       '<p class="nba-lead">' + esc(a.phone) + "</p>" +
       phoneWorkflow(a, ctx, view, D) +
       '<h2 class="n2-sec">Details</h2><p class="muted">' + esc(a.desk) + '</p><p><a class="btn" href="' + ctx.link("desk/" + a.key, { view: view }) + '">Open the desktop view</a></p>' +
       '<details class="nba-needs"><summary>What this area still needs</summary>' + needsList(a) + "</details>" +
-      (a.status === "live" ? "" : demoNote()) + "</div>";
+      (a.status === "live" || ((a.key === "ipc" || a.key === "basechecks") && ctx.c.hasAreaChecks) ? "" : demoNote()) + "</div>";
     wireView(main, ctx);
+    main.querySelectorAll("[data-ck]").forEach(function (bt) {
+      bt.addEventListener("click", function () { openCheckForm(bt.dataset.ck, myBase(ctx, view), ctx, bt.dataset.preset); });
+    });
   }
 
   /* ---------------- desktop pages (#/desk/<key>) ---------------- */
@@ -455,8 +652,9 @@
       var head = {
         fleet: [f.vor + " VOR", f.overdue ? "danger" : "ok", f.overdue + " checks overdue across " + f.vans + " vans"],
         equipment: [f.atRisk + " at risk", f.atRisk ? "warn" : "ok", "Defibs, extinguishers, first aid kits"],
-        journeys: [pct(last.onTime), rag(last.onTime), "On time last month (target " + TARGET + "%)"],
+        journeys: [kMetCount(last) + " of " + KPIS.length + " KPIs met", kMetCount(last) >= 10 ? "ok" : kMetCount(last) >= 6 ? "warn" : "danger", pct(last.onTime) + " of journeys on time last month (target " + TARGET + "%)"],
         workforce: [pct(last.gapPct, 1), last.gapPct > 10 ? "danger" : "warn", "Staff hours short last month"],
+        capacity: (function () { var cp = capacity(D, c, view, n - 1); return [fmtNum(Math.round(cp.needed - cp.available)) + " WTE short", cp.needed > cp.available ? "danger" : "ok", "Of what it takes to meet every rule"]; })(),
         ipc: [last.ipc.done + " / " + last.ipc.req, last.ipc.done >= last.ipc.req ? "ok" : "warn", "Van spot checks done / required"],
         incidents: [String(last.inc.total), "info", "Incidents last month"],
         complaints: [String(last.comp.pat + last.comp.prof), "info", "Complaints last month"],
@@ -482,8 +680,10 @@
 
     switch (key) {
       case "journeys": {
-        html += '<div class="tiles">' + KPIS.map(function (k) {
-          return tile(pct(last.kpi[k.key]), k.name, rag(last.kpi[k.key]), null, arrow(last.kpi[k.key], prev.kpi[k.key], true) + " on last month");
+        var met = kMetCount(last);
+        html += '<div class="tiles">' + tile(met + " of " + KPIS.length, "KPIs met last month", met >= 10 ? "ok" : met >= 6 ? "warn" : "danger", null, (met - kMetCount(prev) >= 0 ? "+" : "") + (met - kMetCount(prev)) + " on the month before") +
+          KPIS.filter(function (k) { return k.known; }).map(function (k) {
+          return tile(kFmt(k, last.kpi[k.key]), k.name, kRag(k, last.kpi[k.key]), null, arrow(last.kpi[k.key], prev.kpi[k.key], true) + " on last month");
         }).join("") + tile(fmtNum(last.journeys), "Journeys last month", "info") + "</div>";
         html += '<div class="nba-grid">' +
           chartBox("c1", { type: "line", labels: L, series: [{ name: "On time (all)", values: series(D, c, view, function (o) { return o.onTime; }) }], target: TARGET, fmt: function (v) { return Math.round(v) + "%"; }, min: 30, max: 100 },
@@ -491,15 +691,48 @@
           chartBox("c2", { type: "stack", labels: L, series: REASONS.map(function (x) { return { name: x[1], values: series(D, c, view, function (o) { return o.reasons[x[0]]; }) }; }) },
             "Why journeys were late", "Late journeys by reason. Staffing grows when crews are short.") +
           "</div>";
-        html += '<h2 class="n2-sec">The KPIs</h2>' + table(["KPI"].concat(last6), KPIS.map(function (k) {
-          return ["<strong>" + esc(k.name) + '</strong><div class="muted nba-rule">' + esc(k.rule) + "</div>"].concat(six(function (o) { return cell(pct(o.kpi[k.key]), rag(o.kpi[k.key])); }));
-        }).concat([5, 6, 7, 8, 9, 10, 11, 12].map(function (i) { return ['<span class="muted">KPI ' + i + ' – waiting for the contract list</span>'].concat(last6.map(function () { return '<span class="muted">–</span>'; })); })), "nba-wide");
+        html += '<h2 class="n2-sec">The 12 KPIs</h2>' + table(["KPI", "Target"].concat(last6), KPIS.map(function (k) {
+          return ["<strong>" + esc(k.name) + "</strong>" + (k.known ? "" : ' <span class="badge badge--neutral">made up</span>') + '<div class="muted nba-rule">' + esc(k.rule) + "</div>",
+            (k.lower ? "≤ " : "") + k.target + "%"].concat(six(function (o) { return cell(kFmt(k, o.kpi[k.key]), kRag(k, o.kpi[k.key])); }));
+        }).concat([["<strong>KPIs met</strong>", ""].concat(six(function (o) { var x = kMetCount(o); return cell(x + " / " + KPIS.length, x >= 10 ? "ok" : x >= 6 ? "warn" : "danger"); }))]), "nba-wide") +
+          '<p class="muted">The first 4 are from the inspection report. The 8 marked "made up" are typical of patient transport contracts – swap in the real ones when we have the list.</p>';
         html += '<h2 class="n2-sec">Who did the journeys (last month)</h2>' + table(["Provider", "Journeys", "Share", "On time"], [["Own crews", "htg"], ["Third parties", "tp"], ["Taxis", "taxi"]].map(function (p) {
           var x = last.prov[p[1]]; return [p[0], fmtNum(x.j), pct(x.j / last.journeys * 100, 1), cell(pct(x.on), rag(x.on))]; }));
         html += '<h2 class="n2-sec">Cancelled (last month)</h2>' + table(["Cancelled by", "Journeys"], [["Hospital (appointment cancelled)", fmtNum(last.canc.hosp)], ["Us (no crew / vehicle)", cell(fmtNum(last.canc.prov), "danger")], ["Patient", fmtNum(last.canc.pat)]]);
-        html += '<h2 class="n2-sec">By base (last month)</h2>' + table(["Base", "Journeys"].concat(KPIS.map(function (k) { return k.name; })), basesIn(c, view).map(function (b) {
-          var o = agg(D, c, "b:" + b.id, n - 1); return [esc(b.name), fmtNum(o.journeys)].concat(KPIS.map(function (k) { return cell(pct(o.kpi[k.key]), rag(o.kpi[k.key])); }));
+        var known = KPIS.filter(function (k) { return k.known; });
+        html += '<h2 class="n2-sec">By base (last month)</h2>' + table(["Base", "Journeys", "KPIs met"].concat(known.map(function (k) { return k.name; })), basesIn(c, view).map(function (b) {
+          var o = agg(D, c, "b:" + b.id, n - 1), x = kMetCount(o);
+          return [esc(b.name), fmtNum(o.journeys), cell(x + " / " + KPIS.length, x >= 10 ? "ok" : x >= 6 ? "warn" : "danger")].concat(known.map(function (k) { return cell(kFmt(k, o.kpi[k.key]), kRag(k, o.kpi[k.key])); }));
         }), "nba-wide");
+        break;
+      }
+      case "capacity": {
+        var cp = capacity(D, c, view, n - 1), cpPrev = capacity(D, c, view, n - 2);
+        html += '<p class="nba-lead">How many staff it really takes to meet every rule – journeys, vehicle and kit checks, audits, training and cover for absence – against the staff planned and the staff actually available.</p>';
+        html += '<div class="tiles">' + tile(fmtNum(Math.round(cp.needed)), "Needed to meet every rule (WTE)", "info", null, arrow(cp.needed, cpPrev.needed, null) + " on last month") +
+          tile(fmtNum(Math.round(cp.planned)), "Planned (WTE)", cp.planned < cp.needed ? "warn" : "ok", null, cp.planned < cp.needed ? Math.round(cp.needed - cp.planned) + " under what's needed" : "covers the need") +
+          tile(fmtNum(Math.round(cp.available)), "Available (WTE)", "info") +
+          tile(fmtNum(Math.round(cp.needed - cp.available)), "Short of the need (WTE)", cp.needed > cp.available ? "danger" : "ok", null, pct((cp.needed - cp.available) / cp.needed * 100) + " of the need") + "</div>";
+        html += '<div class="nba-grid">' +
+          chartBox("cap1", { type: "stack", labels: L, series: CAP_PARTS.map(function (pp) { return { name: pp[1], values: D.M.map(function (_, i) { return capacity(D, c, view, i).wte[pp[0]]; }) }; }),
+            overlay: [{ name: "Available", values: D.M.map(function (_, i) { return capacity(D, c, view, i).available; }) }, { name: "Planned", values: D.M.map(function (_, i) { return capacity(D, c, view, i).planned; }) }] },
+            "Staff needed vs available (WTE)", "Bars: what the rules need. Lines: staff planned and available.") +
+          chartBox("cap2", { type: "bar", labels: ctx.missReasons(view).map(function (x) { return x[0]; }), series: [{ name: "Overdue items", values: ctx.missReasons(view).map(function (x) { return x[1]; }) }] },
+            "Why rules are being missed", "Reasons given on the Overdue page (live). The more there are, the clearer the case.") + "</div>";
+        html += '<h2 class="n2-sec">Where the hours go (a week, last month)</h2>' + table(["", "Hours a week", "WTE", "Share"], CAP_PARTS.map(function (pp) {
+          return [esc(pp[1]), fmtNum(Math.round(cp.hours[pp[0]])), (cp.wte[pp[0]]).toFixed(1), pct(cp.wte[pp[0]] / cp.needed * 100)];
+        }).concat([["<strong>Total</strong>", "<strong>" + fmtNum(Math.round(cp.needed * CAP.weekHours)) + "</strong>", "<strong>" + cp.needed.toFixed(1) + "</strong>", "100%"]]));
+        html += '<h2 class="n2-sec">By base (last month)</h2>' + table(["Base", "Needed", "Planned", "Available", "Short"], basesIn(c, view).map(function (b) {
+          var x = capacity(D, c, "b:" + b.id, n - 1);
+          return [esc(b.name), x.needed.toFixed(1), x.planned.toFixed(1), x.available.toFixed(1), cell((x.needed - x.available).toFixed(1), x.needed > x.available ? "danger" : "ok")];
+        }), "nba-wide");
+        html += '<details class="nba-needs" open><summary>Assumptions (made up – to be corrected)</summary><ul class="item-list">' +
+          ["Staff hours per journey: " + CAP.hoursPerJourney + " (crew time incl. travel and waiting)", "Vehicle check: " + CAP.dailyCheck * 60 + " min per van per day, " + pct(CAP.vanUse * 100) + " of vans out",
+           "Van spot checks: " + CAP.spotPerWeek + " a week per base, " + CAP.spotCheck * 60 + " min each (policy)", "Uniform & hand hygiene: 5 a week (40+ staff) or 2, " + CAP.uniformCheck * 60 + " min each",
+           "Housekeeping " + CAP.housekeeping + " h and COSHH " + CAP.coshh + " h a month per base; base checks " + CAP.baseChecks * 60 + " min a day",
+           "Training: " + cp.trainYear.toFixed(1) + " hours a person a year across the 15 courses, plus " + CAP.appraisal + " h appraisal and supervision",
+           "Absence cover from the workforce figures: " + pct(cp.absPct, 1) + " (sickness, leave, training)", "Full-time week: " + CAP.weekHours + " hours"].map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") +
+          "</ul></details>";
         break;
       }
       case "workforce": {
@@ -584,6 +817,7 @@
       case "pack": {
         var rowsP = [
           ["<strong>Outcomes</strong>"].concat(last6.map(function () { return ""; })),
+          ["Contract KPIs met (of 12)"].concat(six(function (o) { var x = kMetCount(o); return cell(x, x >= 10 ? "ok" : x >= 6 ? "warn" : "danger"); })),
           ["On time (all journeys)"].concat(six(function (o) { return cell(pct(o.onTime), rag(o.onTime)); })),
           ["Cancelled by us"].concat(six(function (o) { return fmtNum(o.canc.prov); })),
           ["Complaints"].concat(six(function (o) { return o.comp.pat + o.comp.prof; })),
@@ -649,6 +883,7 @@
         out.push({ key: "training:" + who + ":" + course, area: "training", base_id: b.id, what: course + " – " + who, sub: step,
           late: late, owner: owner, offRoad: !!CRITICAL[course], plan: plan(r, late), href: "#/area/training" });
       }
+      if (c.hasAreaChecks) return;   // cleaning audits and base checks come from the real checks (overdueChecks)
       // Cleaning & IPC: 2 van spot checks a week, weekly uniform & hand hygiene checks, monthly audits
       var missedSpot = Math.floor(r() * 2.2);
       if (missedSpot) out.push({ key: "ipc:spot:" + b.id + ":" + wk, area: "ipc", base_id: b.id, what: "Van spot checks – " + missedSpot + " of 2 missed last week",
@@ -686,5 +921,5 @@
   }
 
   window.NBA = { areas: AREAS, renderArea: renderArea, renderDesk: renderDesk, drawerHtml: drawerHtml, disposeCharts: disposeCharts,
-    overdueDemo: overdueDemo, reasonTypes: REASON_TYPES, areaTitle: function (k) { return BY_KEY[k] ? BY_KEY[k].title : k; } };
+    overdueDemo: overdueDemo, overdueChecks: overdueChecks, reasonTypes: REASON_TYPES, areaTitle: function (k) { return BY_KEY[k] ? BY_KEY[k].title : k; } };
 })();

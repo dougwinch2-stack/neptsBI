@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>neptsBI</title>
   <meta name="dougs-wallboard" content="on">
-  <!-- ?v=54 makes browsers fetch a matching set of files after each update -->
-  <link rel="stylesheet" href="dougs.css?v=54">
-  <link rel="stylesheet" href="neptsbi.css?v=54">
-  <script src="dougs.js?v=54"></script>
+  <!-- ?v=55 makes browsers fetch a matching set of files after each update -->
+  <link rel="stylesheet" href="dougs.css?v=55">
+  <link rel="stylesheet" href="neptsbi.css?v=55">
+  <script src="dougs.js?v=55"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-  <script src="neptsbi.js?v=54"></script>
-  <script src="neptsbi-areas.js?v=54"></script>
+  <script src="neptsbi.js?v=55"></script>
+  <script src="neptsbi-areas.js?v=55"></script>
   <style>
     /* ===== Layout (phone first; desktop look to come) ===== */
     .burger { background: none; border: 0; color: inherit; padding: 6px; margin: 0 4px 0 -6px; cursor: pointer; display: inline-flex; border-radius: 8px; }
@@ -2533,6 +2533,7 @@
           sub: p.description, due, owner: "Base manager", safety: !!p.safety, open: { problem: p.id } });
       });
       NBA.overdueDemo(c, view).forEach(d => out.push(Object.assign({ due: isoPlus(t, -d.late), demo: true }, d)));
+      if (c.hasAreaChecks) NBA.overdueChecks(c, view).forEach(d => out.push(d));
       const order = { none: 0, missed: 1, plan: 2 };
       return out.map(it => {
         const plans = c.plans.filter(p => p.item_key === it.key);
@@ -2606,7 +2607,8 @@
             <td><b>${esc(it.what)}</b>${it.offRoad ? ' <span class="text-danger" style="font-weight:700">· off road</span>' : ""}<div class="small muted">${oneBase ? "" : esc(baseName(it)) + " · "}${esc(it.owner)}${it.level !== it.owner ? ` → <span class="text-danger">${esc(it.level)}</span>` : ""}</div></td>
             <td class="od-late">${odLate(it)}<div class="small">${s === "plan" ? shortDate(it.cur.plan_date) : ""}</div></td></tr>`).join("")}</tbody></table></div>`;
       }).join("");
-      html += `<p class="muted nba-note">Fleet, equipment and problems are live demo records. Training, cleaning audits, base checks and actions are made-up demo items.</p></div>`;
+      html += `<p class="muted nba-note">${c.hasAreaChecks ? "Fleet, equipment, problems, cleaning audits and base checks are live demo records. Training and actions are made-up demo items."
+        : "Fleet, equipment and problems are live demo records. Training, cleaning audits, base checks and actions are made-up demo items."}</p></div>`;
       main.innerHTML = html;
       main.querySelectorAll("tr[data-od]").forEach(tr => {
         const go = () => openOverduePanel(tr.dataset.od, view);
@@ -2709,6 +2711,8 @@
     function areaCtx() {
       return {
         c, m, link, allowedView, viewName,
+        canRecord: canAct(), personCode: m.person.code,
+        async reloadAndRender(msg) { await reload(); render(); if (msg) toast(esc(msg)); },
         viewOptions() {             // same choices as the view picker, as [value, label] pairs
           const opts = [];
           if (m.scope.level === "company") opts.push(["all", "Whole company"]);
@@ -2719,6 +2723,13 @@
             }
           });
           return opts;
+        },
+        // Reasons given for overdue items (live plans, bookings and demo plans), most common first
+        missReasons(view) {
+          const n = {}; NBA.reasonTypes.forEach(r => n[r] = 0);
+          overdueItems(view).forEach(it => { if (it.cur && it.cur.reason_type) n[it.cur.reason_type] = (n[it.cur.reason_type] || 0) + 1; });
+          const none = overdueItems(view).filter(it => it.status === "none").length;
+          return Object.entries(n).sort((a, b) => b[1] - a[1]).concat([["No reason given", none]]);
         },
         fleet(view) {
           const live = CHECKS.filter(ch => ch.live);

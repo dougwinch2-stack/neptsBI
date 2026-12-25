@@ -597,3 +597,12 @@ a.kpi:hover { border-color: var(--border-strong); }
 .nba-wide td:first-child { white-space: normal; min-width: 10em; }
 .nba-rule { font-size: var(--text-sm); font-weight: 400; }
 .nba-view__label { color: var(--text-muted); margin-right: var(--space-1); }
+.nba-yn { border: 0; padding: 0; margin: 0 0 var(--space-3); display: flex; gap: var(--space-4); align-items: center; flex-wrap: wrap; }
+.nba-yn legend { font-weight: 700; margin-bottom: var(--space-1); width: 100%; }
+.nba-yn label { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
+.nba-ck td:first-child { width: auto !important; }
+.nba-ck td:nth-child(2) { width: 4.5em; text-align: center; }
+.nba-ck td:nth-child(3) { width: 5.5em; text-align: right; }
+.nba-ck .btn { padding: 6px 10px; min-height: 36px; font-size: var(--text-sm); white-space: nowrap; }
+.nba-ck td:nth-child(3) { width: 4.8em; }
+.nba-ck td:nth-child(2) { width: 3.6em; padding-left: 2px; padding-right: 2px; }

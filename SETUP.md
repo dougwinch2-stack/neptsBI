@@ -24,9 +24,10 @@ Run these files **in order**: open each one, copy everything, paste it into
 15. `sql/15_first_aid_kits.sql`: first aid kits (FirstAid001…) with their expiry, restocking
 16. `sql/16_vehicle_problems.sql`: crews report vehicle problems; safety problems make the van VOR
 17. `sql/17_overdue_plans.sql`: reasons and plans for overdue items (Overdue page), rules for escalation, Training Manager sign-in
+18. `sql/18_area_checks.sql`: van spot checks, uniform & hand hygiene checks, monthly audits and daily base checks done on the phone (with 2 weeks of demo history)
 
 Each should say "Success. No rows returned" (03 shows a number, which is fine).
-Files 08–17 are safe to run again.
+Files 08–18 are safe to run again.
 
 ## 2. Switch the new area on for the app (one-off)
 Supabase → **Project Settings** → **Data API**. Under **Exposed schemas**, add
