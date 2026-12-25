@@ -111,13 +111,13 @@
     { key: "dis", name: "Discharge collection", rule: "Collected within 120 min of being ready", target: 85, base: 62, sens: 150, known: true },
     { key: "opr", name: "Outpatient return", rule: "Collected within 45 min of the appointment ending", target: 85, base: 58, sens: 150, known: true },
     { key: "dir", name: "Dialysis return", rule: "Collected within 30 min of treatment ending", target: 90, base: 74, sens: 140 },
-    { key: "tov", name: "Time on vehicle", rule: "No more than 60 min on board for journeys under 10 miles", target: 95, base: 91, sens: 40 },
+    { key: "tov", name: "Time on vehicle", rule: "No more than 60 min on board for journeys under 10 miles", target: 95, base: 96.5, sens: 40 },
     { key: "eol", name: "End of life fast track", rule: "Collected within 60 min of the request", target: 95, base: 81, sens: 90 },
     { key: "calls", name: "Calls answered", rule: "Answered within 60 seconds", target: 90, base: 82, sens: 60 },
     { key: "aband", name: "Calls abandoned", rule: "Caller hangs up before an answer – 5% or less", target: 5, base: 6.4, sens: -40, lower: true },
     { key: "abort", name: "Aborted by us", rule: "Journeys aborted because of us – 1% or less", target: 1, base: 1.1, sens: -8, lower: true },
-    { key: "conf", name: "Next-day bookings confirmed", rule: "Confirmed to the patient by 6pm the day before", target: 95, base: 93, sens: 20 },
-    { key: "ack", name: "Complaints acknowledged", rule: "Within 3 working days", target: 100, base: 99.6, sens: 0 }
+    { key: "conf", name: "Next-day bookings confirmed", rule: "Confirmed to the patient by 6pm the day before", target: 95, base: 94.6, sens: 20 },
+    { key: "ack", name: "Complaints acknowledged", rule: "Within 3 working days", target: 100, base: 100.4, sens: 0 }
   ];
   function kMet(k, v) { return k.lower ? v <= k.target : v >= k.target; }
   function kRag(k, v) { return kMet(k, v) ? "ok" : (k.lower ? v <= k.target * 1.5 : v >= k.target - 10) ? "warn" : "danger"; }
